@@ -180,6 +180,8 @@ assert.equal(longTermPercent({status:"ok", metrics:[
   {percent:0, windowMinutes:300}, {percent:95, windowMinutes:10080}]}), 95);
 assert.equal(longTermPercent({status:"ok", metrics:[
   {percent:90, windowMinutes:300}, {percent:10, windowMinutes:10080}]}), 10);
+assert.equal(longTermPercent({status:"ok", metrics:[
+  {percent:10, windowMinutes:300}, {percent:20, windowMinutes:10080}, {percent:70, windowMinutes:10080}]}), 20);
 assert.equal(longTermPercent({status:"ok", metrics:[{percent:30}, {percent:60}]}), 60);
 assert.equal(longTermPercent({status:"unavailable", metrics:[]}), null);
 assert.equal(percentText(42.4), "42%");

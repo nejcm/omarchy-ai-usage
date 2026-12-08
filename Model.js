@@ -188,7 +188,7 @@ function longTermPercent(row, distinct) {
     if (metric.percent === null || metric.percent === undefined || isNaN(percent)) continue
     if (!isFinite(minutes) || minutes <= 0) continue
     if (shortest === null || minutes < shortest) shortest = minutes
-    if (longest === null || minutes > longest || (minutes === longest && percent > value)) {
+    if (longest === null || minutes > longest) {
       longest = minutes
       value = percent
     }
