@@ -338,6 +338,7 @@ BarWidget {
 
           Text {
             id: valueText
+            textFormat: Text.PlainText
             text: Model.barValue(item.modelData, root.displayMode, root.showLongTerm)
             color: root.colorWarnings && valueText.longTerm !== null && valueText.longTerm >= root.warningThreshold ? Model.usageColor(valueText.longTerm) : button.foreground
             readonly property var longTerm: Model.longTermPercent(item.modelData)

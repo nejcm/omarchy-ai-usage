@@ -120,6 +120,7 @@ Panel {
             spacing: Style.space(4)
 
             Text {
+              textFormat: Text.PlainText
               text: root.settingsOpen ? "Settings" : "AI subscription usage"
               color: root.contentForeground
               font.family: root.contentFontFamily
@@ -129,6 +130,7 @@ Panel {
 
             Text {
               id: updatedText
+              textFormat: Text.PlainText
               visible: !root.settingsOpen && (root.refreshedAt !== "" || root.refreshing)
               text: root.refreshing ? "refreshing…" : "Updated " + Model.updatedText(root.refreshedAt, root.nowMs)
               color: root.dimForeground
@@ -218,6 +220,7 @@ Panel {
 
                 Text {
                   id: tabLabel
+                  textFormat: Text.PlainText
                   text: tabItem.modelData.label
                   color: tabItem.selected || tabMouse.containsMouse || tabItem.activeFocus ? root.contentForeground : root.dimForeground
                   font.family: root.contentFontFamily
@@ -284,6 +287,7 @@ Panel {
               spacing: Style.space(16)
 
               Text {
+                textFormat: Text.PlainText
                 visible: root.rows.length === 0
                 width: parent.width
                 text: root.hostWidget && root.hostWidget.enabledProviders.length === 0 ? "No providers enabled" : root.refreshing ? "Loading…" : "No usage data yet"
@@ -327,6 +331,7 @@ Panel {
 
                     Text {
                       id: nameText
+                      textFormat: Text.PlainText
                       anchors.left: nameLogo.right
                       anchors.leftMargin: Style.space(8)
                       text: card.modelData.name
@@ -337,6 +342,7 @@ Panel {
                     }
 
                     Text {
+                      textFormat: Text.PlainText
                       anchors.right: parent.right
                       anchors.verticalCenter: nameText.verticalCenter
                       text: Model.planText(card.modelData)
@@ -348,6 +354,7 @@ Panel {
 
                   Text {
                     id: statusLine
+                    textFormat: Text.PlainText
                     visible: Model.statusText(card.modelData) !== ""
                     width: parent.width
                     text: Model.statusText(card.modelData)
@@ -368,6 +375,7 @@ Panel {
                   }
 
                   Text {
+                    textFormat: Text.PlainText
                     visible: Model.statusHint(card.modelData) !== ""
                     width: parent.width
                     text: Model.statusHint(card.modelData)
@@ -392,6 +400,7 @@ Panel {
 
                         Text {
                           id: metricLabel
+                          textFormat: Text.PlainText
                           anchors.left: parent.left
                           text: metric.modelData.label
                           color: root.contentForeground
@@ -400,6 +409,7 @@ Panel {
                         }
 
                         Text {
+                          textFormat: Text.PlainText
                           anchors.right: parent.right
                           anchors.verticalCenter: metricLabel.verticalCenter
                           text: Model.percentText(metric.modelData.percent) + " used"
@@ -455,6 +465,7 @@ Panel {
                       }
 
                       Text {
+                        textFormat: Text.PlainText
                         visible: metric.modelData.resetsAt !== ""
                         text: "resets in " + Model.resetText(metric.modelData.resetsAt, root.nowMs)
                         color: root.dimForeground

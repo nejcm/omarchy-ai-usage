@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+import re
 import unittest
 
 from support import ROOT, model_source, requires_node, requires_qml, run_node, run_qml
@@ -401,6 +402,12 @@ assert.equal(resetWidget.setting("desktopNotifications", SETTING_DEFAULTS.deskto
 console.log("OK");
 """
         run_node(self, script)
+
+    def test_text_items_render_plain_text(self):
+        for path in ROOT.glob("*.qml"):
+            blocks = re.findall(r"^(\s*)(?:component \w+: )?Text \{\n(.*?)^\1\}", path.read_text(), re.M | re.S)
+            for _, body in blocks:
+                self.assertIn("textFormat: Text.PlainText", body, path.name)
 
 
 if __name__ == "__main__":

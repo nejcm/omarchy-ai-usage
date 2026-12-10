@@ -166,6 +166,7 @@ Column {
     spacing: Style.space(2)
 
     Text {
+      textFormat: Text.PlainText
       text: cell.value
       color: root.foreground
       font.family: root.fontFamily
@@ -174,6 +175,7 @@ Column {
     }
 
     Text {
+      textFormat: Text.PlainText
       text: cell.label
       color: root.dimForeground
       font.family: root.fontFamily
@@ -220,6 +222,7 @@ Column {
   }
 
   Text {
+    textFormat: Text.PlainText
     visible: root.usageMessage !== ""
     width: parent.width
     text: root.usageMessage
@@ -309,6 +312,7 @@ Column {
 
       Text {
         id: dayAxisLeft
+        textFormat: Text.PlainText
         anchors.left: parent.left
         text: root.usageDays.length > 0 ? Model.dayLabel(root.usageDays[0].date) : ""
         color: root.dimForeground
@@ -317,6 +321,7 @@ Column {
       }
 
       Text {
+        textFormat: Text.PlainText
         anchors.horizontalCenter: parent.horizontalCenter
         text: root.usageDays.length > 0 ? Model.dayLabel(root.usageDays[Math.floor(root.usageDays.length / 2)].date) : ""
         color: root.dimForeground
@@ -325,6 +330,7 @@ Column {
       }
 
       Text {
+        textFormat: Text.PlainText
         anchors.right: parent.right
         text: "now"
         color: root.dimForeground
@@ -375,6 +381,7 @@ Column {
 
         Text {
           id: toolValue
+          textFormat: Text.PlainText
           anchors.right: parent.right
           anchors.verticalCenter: parent.verticalCenter
           width: parent.width * 0.2
@@ -471,6 +478,7 @@ Column {
 
           Text {
             id: modelValue
+            textFormat: Text.PlainText
             anchors.right: parent.right
             anchors.verticalCenter: parent.verticalCenter
             width: parent.width * 0.2
@@ -531,6 +539,7 @@ Column {
 
         Text {
           id: breakdownLabel
+          textFormat: Text.PlainText
           anchors.left: parent.left
           anchors.verticalCenter: parent.verticalCenter
           text: breakdownRow.modelData.label
@@ -541,6 +550,7 @@ Column {
 
         Text {
           id: breakdownValue
+          textFormat: Text.PlainText
           anchors.right: parent.right
           anchors.verticalCenter: parent.verticalCenter
           text: {
@@ -557,6 +567,7 @@ Column {
   }
 
   Text {
+    textFormat: Text.PlainText
     visible: root.usageWindow !== null && root.usageToolFound
     width: parent.width
     text: Model.usageFooter(root.usageWindowName)

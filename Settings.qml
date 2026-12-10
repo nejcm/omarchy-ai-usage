@@ -131,6 +131,7 @@ Column {
         }
       }
       Text {
+        textFormat: Text.PlainText
         visible: Model.connectHint(provider.usageRow) !== ""
         width: parent.width
         text: Model.connectHint(provider.usageRow)
