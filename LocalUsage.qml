@@ -35,6 +35,7 @@ Column {
   readonly property var usageSummary: root.usageTool === "" ? usageWindow : Model.providerSummary(usageWindow, root.usageTool)
   readonly property var usageBreakdown: usageSummary && usageSummary.breakdown ? usageSummary.breakdown : null
   readonly property bool usageScanning: usage !== null && usage.scanning === true
+  readonly property string usageError: usage && usage.error ? String(usage.error) : ""
   readonly property bool usageFound: {
     var month = usage && usage.windows ? usage.windows["1y"] : null
     return !!month && Array.isArray(month.providers) && month.providers.length > 0
@@ -44,10 +45,11 @@ Column {
     return Model.providerSummary(usage && usage.windows ? usage.windows["1y"] : null, root.usageTool) !== null
   }
   readonly property bool usageNoProviders: !!(hostWidget && hostWidget.enabledProviders && hostWidget.enabledProviders.length === 0)
-  readonly property bool usageOnboarding: !root.usageNoProviders && usage !== null && !usageScanning && !usageFound
+  readonly property bool usageOnboarding: !root.usageNoProviders && usage !== null && !usageScanning && !usageFound && usageError === ""
   readonly property bool usageToolEmpty: !root.usageNoProviders && usage !== null && !usageScanning && usageFound && root.usageTool !== "" && !root.usageToolFound
   readonly property string usageMessage: {
     if (root.usageNoProviders) return "No providers enabled"
+    if (root.usageError !== "") return "Local usage scan failed: " + root.usageError
     if (!usage || usageScanning) return "Scanning local logs…"
     if (root.usageOnboarding) return "No local usage in the last year. Claude Code, Codex, OpenCode, and Antigravity write the logs this tab reads."
     if (root.usageToolEmpty) return (Model.PROVIDER_INFO[root.usageTool] ? Model.PROVIDER_INFO[root.usageTool].name : root.usageTool) + " has no local usage in the last year"

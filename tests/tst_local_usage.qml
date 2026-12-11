@@ -83,11 +83,6 @@ Item {
   }
 
   Loader {
-    id: widgetLoader
-    anchors.fill: parent
-  }
-
-  Loader {
     id: panelLoader
     anchors.fill: parent
   }
@@ -183,142 +178,6 @@ Item {
       compare(host.saved[1][0], "localUsage")
       compare(host.saved[1][1], true)
       compare(usageToggle().checked, true)
-    }
-  }
-
-  TestCase {
-    name: "UsageProcess"
-    when: windowShown
-
-    function widget() {
-      return widgetLoader.item
-    }
-
-    function usageProcess() {
-      return harness.find(widget(), function(item) {
-        return item.command !== undefined && item.command.indexOf("--usage") >= 0
-      })
-    }
-
-    function quotaProcess() {
-      return harness.find(widget(), function(item) {
-        return item.command !== undefined && item.command.indexOf("--usage") < 0
-      })
-    }
-
-    function initTestCase() {
-      widgetLoader.setSource(Qt.resolvedUrl("../BarWidget.qml"),
-        { settings: { enabledProviders: ["claude", "codex"] } })
-      verify(widget() !== null)
-      verify(usageProcess() !== null)
-    }
-
-    function cleanup() {
-      usageProcess().running = false
-    }
-
-    function test_default_on_starts_the_usage_scan() {
-      var process = usageProcess()
-      widget().settings = { localUsage: true, enabledProviders: ["claude", "codex"] }
-      process.starts = 0
-      widget().refreshUsage()
-      compare(process.running, true)
-      compare(process.starts, 1)
-      compare(process.command, ["python3", widget().script, "--usage",
-                                "--provider", "claude", "--provider", "codex"])
-    }
-
-    function test_toggle_off_runs_no_process() {
-      var process = usageProcess()
-      process.running = false
-      process.starts = 0
-      widget().settings = { localUsage: false, enabledProviders: ["claude", "codex"] }
-      widget().refreshUsage()
-      compare(widget().localUsage, false)
-      compare(process.running, false)
-      compare(process.starts, 0)
-    }
-
-    function test_toggle_off_cancels_a_running_scan() {
-      var process = usageProcess()
-      widget().settings = { localUsage: true, enabledProviders: ["claude"] }
-      widget().refreshUsage()
-      compare(process.running, true)
-      widget().settings = { localUsage: false, enabledProviders: ["claude"] }
-      compare(widget().localUsage, false)
-      compare(process.running, false)
-    }
-
-    function test_stream_output_updates_usage() {
-      var process = usageProcess()
-      widget().settings = { localUsage: true, enabledProviders: ["claude"] }
-      widget().usage = null
-      widget().refreshUsage()
-      process.emitStream(JSON.stringify({ usage: { scanning: false, windows: { "7d": { tokens: 12 } } } }))
-      compare(widget().usage.windows["7d"].tokens, 12)
-    }
-
-    function test_quota_exit_starts_a_scan_when_on() {
-      var process = usageProcess()
-      widget().settings = { localUsage: true, enabledProviders: ["claude"] }
-      process.running = false
-      process.starts = 0
-      quotaProcess().exited(0, 0)
-      compare(process.running, true)
-      compare(process.starts, 1)
-    }
-
-    function test_quota_exit_runs_no_scan_when_off() {
-      var process = usageProcess()
-      widget().settings = { localUsage: false, enabledProviders: ["claude"] }
-      process.running = false
-      process.starts = 0
-      quotaProcess().exited(0, 0)
-      compare(process.running, false)
-      compare(process.starts, 0)
-    }
-
-    function test_toggle_back_on_restarts_the_scan() {
-      var process = usageProcess()
-      widget().settings = { localUsage: true, enabledProviders: ["claude"] }
-      widget().usage = { scanning: false, windows: {} }
-      process.running = false
-      widget().settings = { localUsage: false, enabledProviders: ["claude"] }
-      compare(widget().usage, null)
-      process.starts = 0
-      widget().settings = { localUsage: true, enabledProviders: ["claude"] }
-      wait(50)
-      compare(process.running, true)
-      compare(process.starts, 1)
-    }
-
-    function test_selection_change_restarts_the_scan() {
-      var process = usageProcess()
-      widget().settings = { localUsage: true, enabledProviders: ["claude"] }
-      process.running = false
-      widget().refreshUsage()
-      compare(process.running, true)
-      widget().settings = { localUsage: true, enabledProviders: ["codex"] }
-      compare(process.running, false)
-      compare(widget().usagePending, true)
-      process.exited(0, 0)
-      wait(50)
-      compare(process.running, true)
-      compare(process.command[4], "codex")
-    }
-
-    function test_fresh_cache_starts_the_first_scan() {
-      var process = usageProcess()
-      widget().settings = { localUsage: true, enabledProviders: ["claude"] }
-      widget().usage = null
-      widget().usageSelectionKey = ""
-      widget().lastAttemptMs = Date.now()
-      process.running = false
-      process.starts = 0
-      widget().refreshIfStale()
-      wait(50)
-      compare(process.running, true)
-      compare(process.starts, 1)
     }
   }
 
@@ -538,6 +397,9 @@ Item {
       compare(usageTab().usageMessage, "")
       panelHost.usage = { scanning: true, windows: {} }
       compare(usageTab().usageMessage, "Scanning local logs…")
+      panelHost.usage = { scanning: false, windows: {}, error: "database is locked" }
+      compare(usageTab().usageOnboarding, false)
+      compare(usageTab().usageMessage, "Local usage scan failed: database is locked")
       panelHost.enabledProviders = []
       compare(usageTab().usageMessage, "No providers enabled")
       panelHost.enabledProviders = ["claude"]

@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import json
-import math
 import os
 
 import local_usage.scan
@@ -14,7 +13,6 @@ ID = "claude"
 MERGE = ("ON CONFLICT(key) DO UPDATE SET output = excluded.output, reasoning = excluded.reasoning"
          " WHERE excluded.output + excluded.reasoning > output + reasoning"
          " OR (excluded.output + excluded.reasoning = output + reasoning AND excluded.reasoning > reasoning)")
-MAX_INT = 2 ** 63 - 1
 
 
 def source(home: str, env: dict) -> local_usage.scan.Source:
@@ -46,10 +44,10 @@ def parse(line: bytes, state: dict, offset: int) -> list:
     timestamp = common.parse_time(record.get("timestamp"))
     if timestamp is None:
         return []
-    counts = {name: _count(usage.get(name)) for name in
+    counts = {name: local_usage.scan.count(usage.get(name)) for name in
               ("input_tokens", "cache_read_input_tokens", "cache_creation_input_tokens", "output_tokens")}
     details = usage.get("output_tokens_details")
-    thinking = _count(details.get("thinking_tokens")) if isinstance(details, dict) else 0
+    thinking = local_usage.scan.count(details.get("thinking_tokens")) if isinstance(details, dict) else 0
     if None in counts.values() or thinking is None:
         return []
     output = counts["output_tokens"]
@@ -65,14 +63,3 @@ def parse(line: bytes, state: dict, offset: int) -> list:
         "output": output - reasoning,
         "reasoning": reasoning,
     }]
-
-
-def _count(value):
-    if value is None:
-        return 0
-    if isinstance(value, bool) or not isinstance(value, (int, float)):
-        return None
-    if isinstance(value, float) and (not math.isfinite(value) or not value.is_integer()):
-        return None
-    count = int(value)
-    return count if 0 <= count <= MAX_INT else None

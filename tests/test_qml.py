@@ -20,6 +20,10 @@ class QmlTests(unittest.TestCase):
     def test_qml_local_usage_toggle(self):
         run_qml(self, "tst_local_usage.qml")
 
+    @requires_qml
+    def test_qml_usage_process(self):
+        run_qml(self, "tst_usage_process.qml")
+
     @requires_node
     def test_widget_local_usage_process(self):
         source = model_source()
@@ -30,7 +34,7 @@ const Model = {orderedRows: orderedRows};
 const root = {localUsage:false, enabledProviders:["claude", "codex"], script:"/plugin path/usage.py",
   usage:null, usagePending:false, usageSelectionKey:"", refreshing:false, refreshPending:false, rows:[],
   lastAttemptMs:0, loadedOnce:false, cacheChecked:false, selectionKey:"claude,codex",
-  Qt:{callLater(fn) { fn(); }}, refreshCalls:0, staleCalls:0};
+  Qt:{callLater(fn) { fn(); }}, refreshCalls:0, staleCalls:0, usageFollowUp:{stop() {}}};
 root.refresh = function() { root.refreshCalls += 1; };
 root.refreshIfStale = function() { root.staleCalls += 1; };
 const localUsageProcess = {running:false, command:null};
@@ -70,6 +74,12 @@ assert.deepEqual(root.usage, {scanning:false, windows:{"7d":{tokens:5}}});
 root.usageSelectionKey = "claude";
 applyUsageOutput(JSON.stringify({usage:{scanning:false, windows:{"7d":{tokens:7}}}}));
 assert.deepEqual(root.usage, {scanning:false, windows:{"7d":{tokens:7}}});
+root.usageFollowUp = {restarts:0, restart() { this.restarts += 1; }, stop() {}};
+applyUsageOutput(JSON.stringify({usage:{scanning:true, windows:{}}}));
+assert.equal(root.usageFollowUp.restarts, 1);
+applyUsageOutput(JSON.stringify({usage:{scanning:false, windows:{}, error:"database is locked"}}));
+assert.equal(root.usageFollowUp.restarts, 1);
+assert.deepEqual(root.usage, {scanning:false, windows:{}, error:"database is locked"});
 root.refreshUsage = function() { root.refreshUsageCalls = (root.refreshUsageCalls || 0) + 1; };
 function handler(name) {
   const start = qml.indexOf("  " + name + ": {");
@@ -135,6 +145,23 @@ assert.deepEqual(saved, [["usageWindow", "30d"]]);
         run_node(self, script)
 
     @requires_node
+    def test_warning_notification_body_starts_with_fixed_text(self):
+        script = model_source() + "\nconst qml = " + json.dumps((ROOT / "BarWidget.qml").read_text()) + ";" + """
+const assert = require("node:assert/strict");
+const sent = [];
+const root = {warningThreshold:80, desktopNotifications:true, setting() { return {}; }, saveSetting() {}};
+const Quickshell = {execDetached(command) { sent.push(command); }};
+const start = qml.indexOf("  function checkWarnings(");
+const end = qml.indexOf("\\n  }", start) + 4;
+assert(start >= 0 && end > start);
+new Function("root", "Model", "Quickshell", "with (root) { return (" + qml.slice(start, end) + ") }")(
+  root, {warningEvents, percentText}, Quickshell)(
+  [{provider:"codex", name:"Codex", status:"ok", metrics:[{label:"--image=/x", percent:90}]}]);
+assert.deepEqual(sent, [["omarchy-notification-send", "AI usage: Codex", "90% of --image=/x used"]]);
+"""
+        run_node(self, script)
+
+    @requires_node
     def test_widget_collection_selection_and_late_output(self):
         source = model_source()
         script = source + "\nconst qml = " + json.dumps((ROOT / "BarWidget.qml").read_text()) + ";" + """
@@ -145,7 +172,7 @@ const root = {enabledProviders:[], loadedOnce:false, refreshPending:false,
   get displayRows() { return Model.orderedRows(this.rows, this.enabledProviders); },
   Qt:{callLater(fn) { fn(); }},
   cacheFile:{setText(text) { root.cachedText = text; }},
-  checkWarnings(rows) { this.warningRows = rows; }};
+  checkWarnings(rows) { this.warningRows = rows; }, usageFollowUp:{stop() {}}};
 root.refreshUsage = function() { root.usageCalls = (root.usageCalls || 0) + 1; };
 const process = {running:false};
 const localUsageProcess = {running:false};

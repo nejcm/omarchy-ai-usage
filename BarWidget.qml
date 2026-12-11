@@ -74,8 +74,9 @@ BarWidget {
     saveSetting("warningState", result.state)
     for (var i = 0; i < result.events.length; i++) {
       var event = result.events[i]
+      // The body opens with fixed text: a provider label starting with "--" would be read as a flag.
       Quickshell.execDetached(["omarchy-notification-send", "AI usage: " + event.name,
-        event.label + " is at " + Model.percentText(event.percent) + " used"])
+        Model.percentText(event.percent) + " of " + event.label + " used"])
     }
   }
 
@@ -164,12 +165,16 @@ BarWidget {
     } catch (error) {
       parsed = null
     }
-    if (parsed && parsed.usage) root.usage = parsed.usage
+    if (!parsed || !parsed.usage) return
+    // A failed run keeps the last windows and adds its error beside them.
+    root.usage = parsed.usage.error && root.usage ? Object.assign({}, root.usage, parsed.usage) : parsed.usage
+    if (parsed.usage.scanning === true) usageFollowUp.restart()
   }
 
   onSelectionKeyChanged: {
     root.rows = Model.orderedRows(root.rows, root.enabledProviders)
     root.usage = null
+    usageFollowUp.stop()
     if (localUsageProcess.running) {
       localUsageProcess.running = false
       usagePending = true
@@ -220,6 +225,7 @@ BarWidget {
       return
     }
     localUsageProcess.running = false
+    usageFollowUp.stop()
     root.usage = null
   }
 
@@ -265,6 +271,13 @@ BarWidget {
     interval: 120000
     running: localUsageProcess.running
     onTriggered: localUsageProcess.running = false
+  }
+
+  // A budget-cut scan continues after a pause, not at the next limit refresh; the pause keeps it from spinning.
+  Timer {
+    id: usageFollowUp
+    interval: 5000
+    onTriggered: root.refreshUsage()
   }
 
   FileView {

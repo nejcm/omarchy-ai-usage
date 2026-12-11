@@ -3,14 +3,12 @@
 from __future__ import annotations
 
 import json
-import math
 import os
 
 import local_usage.scan
 from providers import common
 
 ID = "codex"
-MAX_INT = 2 ** 63 - 1
 FIELDS = ("input_tokens", "cached_input_tokens", "cache_write_input_tokens",
           "output_tokens", "reasoning_output_tokens", "total_tokens")
 
@@ -102,16 +100,5 @@ def _tokens(record, state, offset) -> list:
 def _usage(value):
     if not isinstance(value, dict):
         return None
-    counts = tuple(_count(value.get(name)) for name in FIELDS)
+    counts = tuple(local_usage.scan.count(value.get(name)) for name in FIELDS)
     return counts if None not in counts else None
-
-
-def _count(value):
-    if value is None:
-        return 0
-    if isinstance(value, bool) or not isinstance(value, (int, float)):
-        return None
-    if isinstance(value, float) and (not math.isfinite(value) or not value.is_integer()):
-        return None
-    count = int(value)
-    return count if 0 <= count <= MAX_INT else None

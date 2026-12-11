@@ -119,7 +119,9 @@ token counts, model IDs, session IDs, and timestamps. The cache also stores
 each log's path — which can include project directory names — and its read
 position so scans resume; prompt content is never stored. Cached reads stay out
 of the headline and appear in the breakdown and the cache-hit share; cache writes count as input. Until the
-first scan finishes, the tab says "Scanning local logs…". When a finished scan
+first scan finishes, the tab says "Scanning local logs…"; a large first scan
+continues in follow-up runs a few seconds apart. If the usage cache cannot be
+opened or written, the tab shows that error above the last results. When a finished scan
 finds nothing in the last year, the tab names the supported local sources
 and offers **Open settings**; if the All view has data but the chosen tool does
 not, it says so and offers **Show all**.
@@ -157,7 +159,8 @@ aggregates the totals into `$XDG_CACHE_HOME/omarchy-ai-usage/usage.db` (default
 `~/.cache/omarchy-ai-usage/usage.db`). The database is a cache: deleting it
 rescans the surviving logs, so totals for logs a tool has already deleted are
 lost. Events older than a year are pruned, and files untouched for a year are
-skipped.
+skipped. The OpenCode and Antigravity databases are re-read only when a
+database or its `-wal` file has changed since the last read.
 
 | Provider | Local log read |
 | --- | --- |

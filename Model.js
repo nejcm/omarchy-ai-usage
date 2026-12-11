@@ -112,6 +112,7 @@ var ERROR_TEXT = {
   "http-429": "Rate limited",
   "network": "Network error",
   "timeout": "Request timed out",
+  "response-too-large": "Provider response too large",
   "host-not-allowed": "Blocked provider host",
   "invalid-auth": "Invalid credentials",
   "invalid-request": "Invalid request",
@@ -317,23 +318,23 @@ function mergeRows(previous, incoming) {
   for (var j = 0; j < next.length; j++) {
     var row = next[j]
     var old = byId[row.provider]
-    if (row.status !== "ok" && hasData(old)) {
-      out.push({
-        provider: row.provider,
-        name: row.name,
-        abbrev: row.abbrev,
-        plan: old.plan,
-        status: "stale",
-        error: row.error || row.status,
-        metrics: old.metrics,
-        resetAt: old.resetAt,
-        refreshedAt: old.refreshedAt
-      })
-    } else {
-      out.push(row)
-    }
+    out.push(row.status !== "ok" && hasData(old) ? staleRow(row, old, row.error || row.status) : row)
   }
   return out
+}
+
+function staleRow(row, old, error) {
+  return {
+    provider: row.provider,
+    name: row.name,
+    abbrev: row.abbrev,
+    plan: old.plan,
+    status: "stale",
+    error: error,
+    metrics: old.metrics,
+    resetAt: old.resetAt,
+    refreshedAt: old.refreshedAt
+  }
 }
 
 function restoreCache(text) {
@@ -358,21 +359,7 @@ function markStale(rows) {
   var list = rows || []
   for (var i = 0; i < list.length; i++) {
     var row = list[i]
-    if (row.status !== "ok") {
-      out.push(row)
-    } else {
-      out.push({
-        provider: row.provider,
-        name: row.name,
-        abbrev: row.abbrev,
-        plan: row.plan,
-        status: "stale",
-        error: "refresh-failed",
-        metrics: row.metrics,
-        resetAt: row.resetAt,
-        refreshedAt: row.refreshedAt
-      })
-    }
+    out.push(row.status === "ok" ? staleRow(row, row, "refresh-failed") : row)
   }
   return out
 }

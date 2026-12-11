@@ -8,6 +8,7 @@ import os
 import sqlite3
 import tempfile
 import unittest
+import unittest.mock
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -124,6 +125,27 @@ class SourceTests(OpenCodeCase):
         rows = self.rows()
         self.assertEqual(len(rows), 1)
         self.assertEqual(rows[0][5:], (11, 31, 0, 99, 7))
+
+    def test_unchanged_database_is_not_reread_until_its_wal_changes(self):
+        self.source.execute("PRAGMA journal_mode = WAL")
+        self.add(message("msg-1"))
+        self.scan()
+        self.connection.execute("DELETE FROM events")
+        self.connection.commit()
+        self.scan()
+        self.assertEqual(self.rows(), [])
+        self.add(message("msg-2"))
+        self.scan()
+        self.assertEqual([row[0] for row in self.rows()], ["opencode:msg-1", "opencode:msg-2"])
+
+    def test_cache_error_leaves_the_database_unread(self):
+        self.add(message("msg-1"))
+        locked = sqlite3.OperationalError("database is locked")
+        with unittest.mock.patch.object(local_usage.scan, "_write_event", side_effect=locked):
+            self.assertRaises(sqlite3.OperationalError, self.scan)
+        self.assertEqual(self.connection.execute("SELECT count(*) FROM files").fetchone(), (0,))
+        self.scan()
+        self.assertEqual([row[0] for row in self.rows()], ["opencode:msg-1"])
 
     def test_missing_database_is_absent(self):
         self.path.unlink()

@@ -200,6 +200,16 @@ class ClaudeTests(ProviderCase):
         self.assertEqual(saved["scopes"], ["user:inference", "user:profile"])
         self.assertGreater(saved["refreshTokenExpiresAt"], time.time() * 1000)
 
+    def test_rotation_keeps_a_symlinked_credentials_file_linked(self):
+        original = {"accessToken": "old", "refreshToken": "r"}
+        real = write(self.home, "dotfiles/claude-credentials.json", {"claudeAiOauth": original})
+        link = Path(self.home) / self.AUTH
+        link.parent.mkdir(parents=True, exist_ok=True)
+        link.symlink_to(real)
+        self.assertEqual(claude.persist_rotation(str(link), original, {"access_token": "new"}), "ok")
+        self.assertTrue(link.is_symlink())
+        self.assertEqual(json.loads(real.read_text())["claudeAiOauth"]["accessToken"], "new")
+
     def test_whole_object_compare_detects_refresh_change(self):
         path = write(self.home, self.AUTH, {"claudeAiOauth": {"accessToken": "same", "refreshToken": "current"}})
         status = claude.persist_rotation(str(path), {"accessToken": "same", "refreshToken": "old"},

@@ -381,19 +381,21 @@ def persist_rotation(path: str, original: dict, rotated: dict) -> str:
 
     updated = dict(document, claudeAiOauth=_apply_rotation(current, rotated))
 
-    directory = os.path.dirname(path) or "."
+    target = os.path.realpath(path)  # replace the file a symlink points at, not the link
     try:
-        handle_fd, tmp_path = tempfile.mkstemp(dir=directory, prefix=".credentials.", suffix=".tmp")
+        handle_fd, tmp_path = tempfile.mkstemp(dir=os.path.dirname(target), prefix=".credentials.", suffix=".tmp")
     except OSError:
         return "write-failed"
     try:
         os.fchmod(handle_fd, 0o600)
         with os.fdopen(handle_fd, "w", encoding="utf-8") as handle:
             json.dump(updated, handle)
+            handle.flush()
+            os.fsync(handle.fileno())
         latest, error = _read_oauth(path)
         if error or latest != original:
             return "changed"
-        os.replace(tmp_path, path)
+        os.replace(tmp_path, target)
     except OSError:
         return "write-failed"
     finally:

@@ -33,6 +33,18 @@ def stub_parse(line, state, offset):
              "output": record.get("output", 0), "reasoning": record.get("reasoning", 0)}]
 
 
+def failing_writes():
+    """Storing the "boom" event fails, as a disk error would, so its whole file rolls back."""
+    write = local_usage.scan._write_event
+
+    def failing(connection, provider, event, merge):
+        if event["key"] == "boom":
+            raise OSError("boom")
+        write(connection, provider, event, merge)
+
+    return mock.patch.object(local_usage.scan, "_write_event", failing)
+
+
 class ScanCase(unittest.TestCase):
     def setUp(self):
         temporary = tempfile.TemporaryDirectory()
@@ -190,17 +202,11 @@ class StateTests(ScanCase):
         first = self.write("a.jsonl", event("k1") + event("boom", ts=1700000001))
         second = self.write("b.jsonl", event("k2", ts=1700000002))
 
-        def failing(line, state, offset):
-            if b"boom" in line:
-                raise ValueError("boom")
-            return stub_parse(line, state, offset)
-
         budget = first.stat().st_size
-        self.sources = [self.source(parse=failing)]
-        self.assertEqual(self.scan(budget=budget).read, budget)
+        with failing_writes():
+            self.assertEqual(self.scan(budget=budget).read, budget)
         self.assertEqual(self.keys(), [])
         self.assertNotIn(str(second), self.files())
-        self.sources = [self.source()]
         self.assertGreater(self.scan().read, 0)
         self.assertEqual(self.keys(), ["boom", "k1", "k2"])
         self.assertIn(str(second), self.files())
@@ -209,16 +215,11 @@ class StateTests(ScanCase):
         first = self.write("a.jsonl", event("k1") + event("boom", ts=1700000001))
         second = self.write("b.jsonl", event("k2", ts=1700000002))
 
-        def failing(line, state, offset):
-            if b"boom" in line:
-                raise ValueError("boom")
-            return stub_parse(line, state, offset)
-
-        self.sources = [self.source(parse=failing)]
         budget = first.stat().st_size
-        self.assertEqual(self.scan(now=NOW, budget=budget).read, budget)
-        self.assertEqual(self.keys(), [])
-        self.assertGreater(self.scan(now=NOW + 1, budget=budget).read, 0)
+        with failing_writes():
+            self.assertEqual(self.scan(now=NOW, budget=budget).read, budget)
+            self.assertEqual(self.keys(), [])
+            self.assertGreater(self.scan(now=NOW + 1, budget=budget).read, 0)
         self.assertEqual(self.keys(), ["k1", "k2"])
         self.assertIn(str(second), self.files())
 
@@ -226,20 +227,26 @@ class StateTests(ScanCase):
         first = self.write("one/a.jsonl", event("k1") + event("boom", ts=1700000001))
         second = self.write("two/b.jsonl", event("k2", ts=1700000002))
 
-        def failing(line, state, offset):
-            if b"boom" in line:
-                raise ValueError("boom")
-            return stub_parse(line, state, offset)
-
-        self.sources = [self.source(parse=failing, root=self.logs / "one"), self.source(root=self.logs / "two")]
+        self.sources = [self.source(root=self.logs / "one"), self.source(root=self.logs / "two")]
         budget = first.stat().st_size
-        self.assertEqual(self.scan(now=NOW, budget=budget).read, budget)
-        self.assertEqual(self.keys(), [])
-        self.assertGreater(self.scan(now=NOW + 1, budget=budget).read, 0)
+        with failing_writes():
+            self.assertEqual(self.scan(now=NOW, budget=budget).read, budget)
+            self.assertEqual(self.keys(), [])
+            self.assertGreater(self.scan(now=NOW + 1, budget=budget).read, 0)
         self.assertEqual(self.keys(), ["k1", "k2"])
         self.assertIn(str(second), self.files())
 
     def test_failed_file_rolls_back_and_resumes(self):
+        path = self.write("a.jsonl", event("k1") + event("boom", ts=1700000001) + event("k2", ts=1700000002))
+
+        with failing_writes():
+            self.assertGreater(self.scan().read, 0)
+        self.assertEqual(self.keys(), [])
+        self.assertEqual(self.offset(path), 0)
+        self.assertGreater(self.scan().read, 0)
+        self.assertEqual(self.keys(), ["boom", "k1", "k2"])
+
+    def test_unparseable_line_is_skipped(self):
         path = self.write("a.jsonl", event("k1") + event("boom", ts=1700000001) + event("k2", ts=1700000002))
 
         def failing(line, state, offset):
@@ -248,12 +255,10 @@ class StateTests(ScanCase):
             return stub_parse(line, state, offset)
 
         self.sources = [self.source(parse=failing)]
-        self.assertGreater(self.scan().read, 0)
-        self.assertEqual(self.keys(), [])
-        self.assertEqual(self.offset(path), 0)
-        self.sources = [self.source()]
-        self.assertGreater(self.scan().read, 0)
-        self.assertEqual(self.keys(), ["boom", "k1", "k2"])
+        self.assertFalse(self.scan().pending)
+        self.assertEqual(self.keys(), ["k1", "k2"])
+        self.assertEqual(self.offset(path), path.stat().st_size)
+        self.assertEqual(self.scan().read, 0)
 
     def test_truncated_file_restarts_and_clears_state(self):
         path = self.write("a.jsonl", event("k1") + event("k2"))
@@ -361,6 +366,18 @@ class EdgeCaseTests(ScanCase):
         self.scan()
         self.assertEqual(self.keys(), ["k1"])
         self.assertIn(str(path), self.files())
+
+    def test_symlinked_directory_loop_is_read_once(self):
+        path = self.write("nested/a.jsonl", event("k1"))
+        (self.logs / "nested" / "loop").symlink_to("..")
+        self.assertEqual(self.scan().read, path.stat().st_size)
+        self.assertEqual(list(self.files()), [str(path)])
+
+    def test_hardlinked_file_is_read_once(self):
+        path = self.write("a.jsonl", event("k1"))
+        os.link(path, self.logs / "b.jsonl")
+        self.assertEqual(self.scan().read, path.stat().st_size)
+        self.assertEqual(list(self.files()), [str(path)])
 
     def test_oversized_line_is_skipped(self):
         with mock.patch.object(local_usage.scan, "MAX_LINE_BYTES", 64):

@@ -42,7 +42,8 @@ class CommonTests(unittest.TestCase):
             with self.subTest(value=value):
                 self.assertEqual(common.parse_time(value), expected)
                 self.assertEqual(common.reset_iso(value), "2026-01-01T00:00:00Z")
-        for value in (None, "", "bad", True, False, float("nan"), float("inf"), 1e308):
+        for value in (None, "", "bad", True, False, float("nan"), float("inf"), 1e308, "\u00b2", "\u0661\u0662\u0663",
+                      "0001-01-01T00:00:00+14:00"):
             with self.subTest(value=value):
                 self.assertIsNone(common.parse_time(value))
                 self.assertEqual(common.reset_iso(value), "")

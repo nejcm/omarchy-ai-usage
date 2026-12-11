@@ -111,6 +111,16 @@ class SourceTests(AntigravityCase):
         self.scan()
         self.assertEqual([row[0] for row in self.rows()], ["antigravity:conv-1:3"])
 
+    def test_failed_database_is_retried_after_it_changes(self):
+        path = self.directory / "conv-1.db"
+        path.write_bytes(b"not a database")
+        self.scan()
+        self.assertIn(str(path), [row[0] for row in self.connection.execute("SELECT path FROM files")])
+        path.unlink()
+        self.conversation("conv-1", [generation(input=1)])
+        self.scan()
+        self.assertEqual([row[0] for row in self.rows()], ["antigravity:conv-1:0"])
+
     def test_bad_model_or_count_skips_only_that_generation(self):
         self.conversation("conv-1", [generation(input=5, output=1), generation(model=7, input=1),
                                      generation(input=2 ** 63, output=1), generation(input=3, output=1)])
@@ -147,17 +157,63 @@ class SourceTests(AntigravityCase):
             patcher = unittest.mock.patch.object(local_usage.antigravity, name, value)
             patcher.start()
             self.addCleanup(patcher.stop)
-        self.scan()
+        self.result = self.scan()
         return [row[0] for row in self.rows()]
+
+    def keys(self, *names):
+        return ["antigravity:%s:%d" % (name, index) for name in names for index in (1, 2, 3)]
 
     def test_newest_files_rows_and_small_blobs_are_read(self):
         self.assertEqual(self.bounded_scan(100), [
             "antigravity:conv-b:1", "antigravity:conv-b:2", "antigravity:conv-b:3",
             "antigravity:conv-c:1", "antigravity:conv-c:2", "antigravity:conv-c:3"])
 
-    def test_byte_budget_stops_the_read(self):
-        self.assertEqual(self.bounded_scan(4), [
-            "antigravity:conv-b:1", "antigravity:conv-c:1", "antigravity:conv-c:2", "antigravity:conv-c:3"])
+    def test_byte_budget_stops_starting_conversations(self):
+        self.assertEqual(self.bounded_scan(4), self.keys("conv-b", "conv-c"))
+        self.assertTrue(self.result.pending)
+
+    def test_conversations_past_the_file_cap_are_read_next_run(self):
+        self.bounded_scan(100)
+        self.assertTrue(self.result.pending)
+        self.assertFalse(self.scan().pending)
+        self.assertEqual([row[0] for row in self.rows()], self.keys("conv-a", "conv-b", "conv-c"))
+
+    def test_byte_budget_leaves_unstarted_conversations_for_next_run(self):
+        self.bounded_scan(4)
+        self.assertFalse(self.scan().pending)
+        self.assertEqual([row[0] for row in self.rows()], self.keys("conv-a", "conv-b", "conv-c"))
+
+    def test_oversized_conversation_behind_a_busy_one_is_still_finished(self):
+        self.conversation("conv-big", [generation(input=1, output=1)] * 4)
+        self.conversation("conv-busy", [generation(input=1, output=1)])
+        budget = unittest.mock.patch.object(local_usage.antigravity, "BUDGET_BYTES", 2 * len(generation(input=1, output=1)))
+        budget.start()
+        self.addCleanup(budget.stop)
+        os.utime(self.directory / "conv-big.db", (NOW - 100, NOW - 100))
+        for moment in (NOW - 10, NOW - 5):
+            os.utime(self.directory / "conv-busy.db", (moment, moment))
+            self.assertFalse(self.scan().pending)
+        self.assertEqual([row[0] for row in self.rows()],
+                         ["antigravity:conv-big:0", "antigravity:conv-big:1", "antigravity:conv-busy:0"])
+
+    def test_conversation_over_the_whole_budget_is_kept_partially(self):
+        self.bounded_scan(2)
+        runs = [self.result.pending] + [self.scan().pending for _ in range(3)]
+        self.assertEqual(runs, [True, True, False, False])
+        self.assertEqual([row[0] for row in self.rows()],
+                         [key for key in self.keys("conv-a", "conv-b", "conv-c") if not key.endswith(":3")])
+
+    def test_unchanged_conversation_is_not_reread(self):
+        self.conversation("conv-1", [generation(input=1, output=2)])
+        self.scan()
+        self.connection.execute("DELETE FROM events")
+        self.connection.commit()
+        self.scan()
+        self.assertEqual(self.rows(), [])
+        path = self.directory / "conv-1.db"
+        os.utime(path, ns=(path.stat().st_atime_ns, path.stat().st_mtime_ns + 1))
+        self.scan()
+        self.assertEqual(len(self.rows()), 1)
 
 
 if __name__ == "__main__":

@@ -2,15 +2,19 @@
 
 from __future__ import annotations
 
+import contextlib
 import glob
 import json
+import math
 import os
+import pathlib
 import sqlite3
 import stat
 import time
 from collections import namedtuple
 
 STATE_DAYS = 366
+MAX_INT = 2 ** 63 - 1
 MAX_LINE_BYTES = 16 * 1024 * 1024
 BUDGET_BYTES = 256 * 1024 * 1024
 BUSY_TIMEOUT_MS = 5000
@@ -30,8 +34,12 @@ CREATE TABLE IF NOT EXISTS events(
 """
 
 Source = namedtuple("Source", "id patterns parse merge", defaults=(None,))
-Query = namedtuple("Query", "id run")
+Query = namedtuple("Query", "id patterns run")
 Scan = namedtuple("Scan", "read pending")
+
+
+class Exhausted(Exception):
+    """Raised by a Query's run(path, cutoff) once its per-run allowance is spent; the database is retried next run."""
 
 
 def cache_directory(home: str, env: dict) -> str:
@@ -70,19 +78,38 @@ def _open(path):
 
 
 def discover(source, cutoff: float) -> list:
-    """Regular files matching the source patterns with an mtime inside the window."""
-    found = {}
+    """Regular files matching the source patterns with an mtime inside the window, once per inode."""
+    found, seen = {}, set()
     for pattern in source.patterns:
-        for path in glob.glob(pattern, recursive=True):
-            if path in found:
-                continue
+        # Shallowest first, so a file reached again through a symlinked directory keeps its plain path.
+        for path in sorted(glob.glob(pattern, recursive=True), key=lambda path: (path.count(os.sep), path)):
             try:
                 metadata = os.stat(path)
             except OSError:
                 continue
-            if stat.S_ISREG(metadata.st_mode) and metadata.st_mtime >= cutoff:
+            identity = (metadata.st_dev, metadata.st_ino)
+            if stat.S_ISREG(metadata.st_mode) and metadata.st_mtime >= cutoff and identity not in seen:
+                seen.add(identity)
                 found[path] = metadata
     return sorted(found.items())
+
+
+def count(value):
+    """A token count as a non-negative int, 0 when missing, or None when invalid."""
+    if value is None:
+        return 0
+    if isinstance(value, bool) or not isinstance(value, (int, float)):
+        return None
+    if isinstance(value, float) and (not math.isfinite(value) or not value.is_integer()):
+        return None
+    number = int(value)
+    return number if 0 <= number <= MAX_INT else None
+
+
+def open_read_only(path):
+    """Another program's SQLite database, opened read-only and closed on exit."""
+    uri = pathlib.Path(os.path.abspath(path)).as_uri() + "?mode=ro"
+    return contextlib.closing(sqlite3.connect(uri, uri=True))
 
 
 def scan(connection: sqlite3.Connection, sources, now=None, budget: int = BUDGET_BYTES) -> Scan:
@@ -109,7 +136,7 @@ def scan(connection: sqlite3.Connection, sources, now=None, budget: int = BUDGET
         read_bytes += consumed
         pending = pending or not finished
     for source in queries:
-        _scan_query(connection, source, cutoff)
+        pending = _scan_queries(connection, source, cutoff, moment) or pending
     connection.execute("DELETE FROM events WHERE ts < ?", (cutoff,))
     connection.commit()
     _forget_missing(connection)
@@ -127,14 +154,44 @@ def _has_work(connection, path, metadata) -> bool:
     return offset + skip < metadata.st_size
 
 
-def _scan_query(connection, source, cutoff) -> None:
+def _scan_queries(connection, source, cutoff, moment) -> bool:
+    """Re-read only databases whose file or -wal changed since their last read, newest first; True if some wait."""
+    for path, metadata in sorted(discover(source, cutoff), key=lambda entry: (-entry[1].st_mtime_ns, entry[0])):
+        stamp = _database_stamp(path, metadata)
+        if connection.execute("SELECT inode, size, mtime_ns, state FROM files WHERE path = ?", (path,)).fetchone() == stamp:
+            continue
+        outcome = []
+        for event in _read(source, path, cutoff, outcome):
+            _write_event(connection, source.id, event, None)  # a cache error propagates; the database stays unread
+        if outcome == [Exhausted]:
+            connection.commit()
+            return True
+        if outcome:
+            connection.rollback()  # still recorded below, so a broken database cannot keep the scan pending
+        connection.execute(
+            "INSERT OR REPLACE INTO files(path, inode, size, mtime_ns, offset, state, attempted) VALUES(?,?,?,?,?,?,?)",
+            (path, *stamp[:3], metadata.st_size, stamp[3], moment))
+        connection.commit()
+    return False
+
+
+def _read(source, path, cutoff, outcome):
+    """The source's events; a failure reading the source ends them and lands in outcome."""
     try:
-        for event in source.run(cutoff) or ():
-            _write_event(connection, source.id, event, None)
-    except Exception:
-        connection.rollback()
-        return
-    connection.commit()
+        yield from source.run(path, cutoff)
+    except Exhausted:
+        outcome.append(Exhausted)
+    except Exception as error:
+        outcome.append(error)
+
+
+def _database_stamp(path, metadata):
+    try:
+        wal = os.stat(path + "-wal")
+        journal = [wal.st_size, wal.st_mtime_ns] if wal.st_size else []  # our own read-only open leaves an empty one
+    except OSError:
+        journal = []
+    return metadata.st_ino, metadata.st_size, metadata.st_mtime_ns, json.dumps(journal)
 
 
 def _scan_file(connection, path, metadata, source, budget, moment):
@@ -148,7 +205,11 @@ def _scan_file(connection, path, metadata, source, budget, moment):
                 if line is None:
                     continue
                 start = progress["offset"] - len(line)  # _lines left progress at the end of this line
-                for event in source.parse(line, state, start) or ():
+                try:
+                    events = list(source.parse(line, state, start) or ())
+                except Exception:
+                    continue  # one unparseable line must not pin the whole file
+                for event in events:
                     _write_event(connection, source.id, event, source.merge)
             finished = remaining[0] > 0 or not handle.peek(1)
     except Exception:

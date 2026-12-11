@@ -65,6 +65,15 @@ class TransportTests(unittest.TestCase):
         self.assertEqual(response.error, "invalid-auth")
         self.assertNotIn("SENTINEL", json.dumps({"error": response.error}))
 
+    def test_response_body_is_bounded(self):
+        for size, expected in ((usage.MAX_RESPONSE_BYTES, (200, {}, "")),
+                               (usage.MAX_RESPONSE_BYTES + 1, (0, None, "response-too-large"))):
+            body = io.BytesIO(b"{" + b" " * (size - 2) + b"}")
+            body.status = 200
+            with self.subTest(size=size), mock.patch.object(usage._OPENER, "open", return_value=body):
+                response = usage.request("GET", "https://api.anthropic.com/x", ("api.anthropic.com",), {})
+                self.assertEqual((response.status, response.data, response.error), expected)
+
     def test_redirect_not_followed(self):
         self.assertIsInstance(usage._OPENER, object)
         # A 3xx is surfaced as an HTTP status, never followed.

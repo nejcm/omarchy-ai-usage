@@ -174,6 +174,13 @@ class FixtureTests(ClaudeCase):
         self.assertEqual(self.scan().read, 0)
         self.assertEqual(self.connection.execute("SELECT offset FROM files").fetchone()[0], path.stat().st_size)
 
+    def test_non_ascii_digit_timestamp_does_not_pin_the_file(self):
+        superscript = stream(1, request="req-2").replace("2026-10-01T10:00:00.000Z", "\u00b2")
+        path = self.transcript("a.jsonl", stream(40) + superscript + stream(50, request="req-3"))
+        self.assertGreater(self.scan().read, 0)
+        self.assertEqual([row[0] for row in self.rows()], ["claude:msg-1:req-1", "claude:msg-1:req-3"])
+        self.assertEqual(self.connection.execute("SELECT offset FROM files").fetchone()[0], path.stat().st_size)
+
     def test_global_key_deduplicates_across_files(self):
         self.transcript("a.jsonl", stream(90))
         self.transcript("b.jsonl", stream(40))

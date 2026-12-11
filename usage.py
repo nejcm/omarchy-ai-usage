@@ -7,6 +7,7 @@ import argparse
 import json
 import os
 import socket
+import sqlite3
 import sys
 import time
 import urllib.error
@@ -24,6 +25,7 @@ import local_usage.scan
 from providers import common
 
 TIMEOUT = 10
+MAX_RESPONSE_BYTES = 1024 * 1024
 USAGE_SOURCES = {"claude": local_usage.claude.source, "codex": local_usage.codex.source, "opencode": local_usage.opencode.query,
                 "antigravity": local_usage.antigravity.query}
 
@@ -49,7 +51,9 @@ def request(method: str, url: str, hosts, headers: dict, body=None, timeout: flo
     try:
         http_request = urllib.request.Request(url, data=body, method=method, headers=merged)
         with _OPENER.open(http_request, timeout=timeout) as response:
-            raw = response.read()
+            raw = response.read(MAX_RESPONSE_BYTES + 1)
+            if len(raw) > MAX_RESPONSE_BYTES:
+                return common.Response(0, None, "response-too-large")
             try:
                 data = json.loads(raw.decode("utf-8", "replace"))
             except ValueError:
@@ -95,20 +99,23 @@ def collect_all(home: str, env: dict, request_fn=request, select=None) -> list:
 def usage_document(home: str, env: dict, select=None) -> dict:
     """Scan the selected local logs and aggregate the usage windows."""
     selected = [provider for provider in USAGE_SOURCES if select is None or provider in select]
-    connection = local_usage.scan.open_database(local_usage.scan.database_path(home, env))
-    moment = time.time()
     try:
-        result = local_usage.scan.scan(connection, [USAGE_SOURCES[provider](home, env) for provider in selected],
-                                       now=moment, budget=local_usage.scan.BUDGET_BYTES)
-        available = local_usage.report.windows(connection, moment, selected)
-    finally:
-        connection.close()
+        connection = local_usage.scan.open_database(local_usage.scan.database_path(home, env))
+        moment = time.time()
+        try:
+            result = local_usage.scan.scan(connection, [USAGE_SOURCES[provider](home, env) for provider in selected],
+                                           now=moment, budget=local_usage.scan.BUDGET_BYTES)
+            available = local_usage.report.windows(connection, moment, selected)
+        finally:
+            connection.close()
+    except (sqlite3.Error, OSError) as error:
+        return {"scanning": False, "error": str(error) or type(error).__name__}
     return {"scanning": result.pending, "windows": available}
 
 
 def main(argv=None) -> int:
     parser = argparse.ArgumentParser(description="Print local AI agent subscription usage as JSON")
-    parser.add_argument("--home", default=None, help="override the home directory (tests)")
+    parser.add_argument("--home", default=None, help="read and write only under this home, ignoring environment overrides (tests)")
     parser.add_argument("--provider", action="append", default=None, help="only this provider id (repeatable)")
     parser.add_argument("--timeout", type=float, default=TIMEOUT)
     parser.add_argument("--usage", action="store_true", help="scan local logs for token usage instead")
@@ -116,16 +123,17 @@ def main(argv=None) -> int:
     args = parser.parse_args(argv)
 
     home = os.path.expanduser(args.home) if args.home else os.path.expanduser("~")
+    env = {} if args.home else os.environ
 
     if args.usage:
-        document = {"usage": usage_document(home, os.environ, args.provider)}
+        document = {"usage": usage_document(home, env, args.provider)}
     else:
         def request_fn(method, url, hosts, headers, body=None, error_body=False):
             return request(method, url, hosts, headers, body, args.timeout, error_body=error_body)
 
         document = {
             "refreshedAt": common.now_iso(),
-            "providers": collect_all(home, os.environ, request_fn, args.provider),
+            "providers": collect_all(home, env, request_fn, args.provider),
         }
     json.dump(document, sys.stdout, indent=2 if args.pretty else None, separators=None if args.pretty else (",", ":"))
     sys.stdout.write("\n")

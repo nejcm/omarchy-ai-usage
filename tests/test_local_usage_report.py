@@ -167,7 +167,8 @@ class SummaryTests(ReportCase):
                 self.connection = connection
 
             def execute(self, sql, parameters=()):
-                if "GROUP BY provider, model" in sql and not attempted:
+                cursor = self.connection.execute(sql, parameters)
+                if "GROUP BY" in sql and not attempted:
                     try:
                         writer.execute("INSERT INTO events(key, ts, provider, session, model, input, cache_read,"
                                        " cache_write, output, reasoning)"
@@ -176,7 +177,7 @@ class SummaryTests(ReportCase):
                         attempted.append("committed")
                     except sqlite3.OperationalError:
                         attempted.append("blocked")
-                return self.connection.execute(sql, parameters)
+                return cursor
 
         windows = local_usage.report.windows(Interleaving(self.connection), NOW)
         self.assertEqual(windows["today"]["tokens"], 5)
@@ -301,7 +302,7 @@ class GoldenTests(unittest.TestCase):
         codex.write_bytes((FIXTURES / "codex_session.jsonl").read_bytes())
         os.utime(codex, (NOW, NOW))
         created = int(at("2026-09-25T10:00:00Z") * 1000)
-        database = self.home / "opencode" / "opencode.db"
+        database = self.home / ".local" / "share" / "opencode" / "opencode.db"
         database.parent.mkdir(parents=True)
         connection = sqlite3.connect(str(database))
         connection.execute("CREATE TABLE message(id TEXT PRIMARY KEY, session_id TEXT NOT NULL,"
@@ -314,8 +315,9 @@ class GoldenTests(unittest.TestCase):
         connection.close()
 
     def run_cli(self, *extra):
-        environment = {"XDG_CACHE_HOME": str(self.home / "cache"), "OPENCODE_DATA_DIR": str(self.home / "opencode"),
-                       "CLAUDE_CONFIG_DIR": str(self.home / ".claude"), "CODEX_HOME": str(self.home / ".codex")}
+        decoy = str(self.home / "elsewhere")
+        environment = {name: decoy for name in ("XDG_CACHE_HOME", "XDG_DATA_HOME", "XDG_CONFIG_HOME",
+                                                "OPENCODE_DATA_DIR", "CLAUDE_CONFIG_DIR", "CODEX_HOME")}
         with mock.patch.dict(os.environ, environment), mock.patch("time.time", return_value=NOW), \
                 mock.patch("sys.stdout", new_callable=io.StringIO) as out:
             code = usage.main(["--usage", "--home", str(self.home), *extra])
@@ -343,6 +345,17 @@ class GoldenTests(unittest.TestCase):
         with mock.patch.object(local_usage.scan, "BUDGET_BYTES", 10):
             _, document = self.run_cli()
         self.assertTrue(document["usage"]["scanning"])
+
+    def test_home_override_ignores_environment_overrides(self):
+        self.run_cli()
+        self.assertTrue((self.home / ".cache" / "omarchy-ai-usage" / "usage.db").exists())
+        self.assertFalse((self.home / "elsewhere").exists())
+
+    def test_cache_error_is_reported_as_json(self):
+        with mock.patch.object(local_usage.scan, "open_database", side_effect=sqlite3.OperationalError("database is locked")):
+            code, document = self.run_cli()
+        self.assertEqual(code, 0)
+        self.assertEqual(document, {"usage": {"scanning": False, "error": "database is locked"}})
 
 
 if __name__ == "__main__":

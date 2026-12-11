@@ -2,17 +2,12 @@
 
 from __future__ import annotations
 
-import contextlib
-import glob
-import heapq
 import os
 import pathlib
-import sqlite3
 
 import local_usage.scan
 
 ID = "antigravity"
-MAX_INT = 2 ** 63 - 1
 MAX_FILES = 1000
 MAX_ROWS = 10000
 MAX_BLOB_BYTES = 4 * 1024 * 1024
@@ -21,7 +16,9 @@ BUDGET_BYTES = local_usage.scan.BUDGET_BYTES
 
 def query(home: str, env: dict) -> local_usage.scan.Query:
     """The Antigravity conversations source; a missing directory yields no events."""
-    return local_usage.scan.Query(ID, lambda cutoff: _events(home, cutoff))
+    allowance = [MAX_FILES, BUDGET_BYTES]  # conversations and gen_metadata bytes left to start new ones this run
+    patterns = (os.path.join(conversations_directory(home), "*.db"), os.path.join(acp_conversations_pattern(home), "*.db"))
+    return local_usage.scan.Query(ID, patterns, lambda path, cutoff: _events(path, allowance))
 
 
 def conversations_directory(home: str) -> str:
@@ -33,42 +30,26 @@ def acp_conversations_pattern(home: str) -> str:
     return os.path.join(home, ".t3", "userdata", "providers", "antigravity", "*", "antigravity-acp", "conversations")
 
 
-def _events(home, cutoff):
-    """Newest conversations first, streamed so memory stays bounded by one row."""
-    budget = [BUDGET_BYTES]
-    for path in _recent(home, cutoff):
-        try:
-            uri = pathlib.Path(os.path.abspath(path)).as_uri() + "?mode=ro"
-            with contextlib.closing(sqlite3.connect(uri, uri=True)) as connection:
-                yield from _conversation(connection, pathlib.Path(path).stem, budget)
-        except sqlite3.Error:
-            continue
-        if budget[0] <= 0:
-            return
+def _events(path, allowance):
+    """One conversation, streamed so memory stays bounded by one row."""
+    if allowance[0] <= 0 or allowance[1] <= 0:
+        raise local_usage.scan.Exhausted
+    allowance[0] -= 1
+    with local_usage.scan.open_read_only(path) as connection:
+        yield from _conversation(connection, pathlib.Path(path).stem, allowance)
 
 
-def _recent(home, cutoff):
-    patterns = (os.path.join(conversations_directory(home), "*.db"), os.path.join(acp_conversations_pattern(home), "*.db"))
-    dated = ((_mtime(path), path) for pattern in patterns for path in glob.iglob(pattern))
-    return [path for mtime, path in heapq.nlargest(MAX_FILES, dated) if mtime >= cutoff]
-
-
-def _mtime(path):
-    try:
-        return os.path.getmtime(path)
-    except OSError:
-        return -1.0
-
-
-def _conversation(connection, session, budget):
+def _conversation(connection, session, allowance):
     row = connection.execute("SELECT data FROM trajectory_metadata_blob WHERE length(data) <= ?", (MAX_BLOB_BYTES,)).fetchone()
     started = _created(_first(row), 2)
     rows = connection.execute("SELECT idx, data, length(data) FROM gen_metadata WHERE length(data) <= ? LIMIT ?",
                               (MAX_BLOB_BYTES, MAX_ROWS))
+    spent = 0
     for index, data, size in rows:
-        budget[0] -= size
-        if budget[0] < 0:
-            return
+        spent += size
+        allowance[1] -= size
+        if spent > BUDGET_BYTES:
+            return  # larger than a whole run's budget: keep what fit rather than retry it forever
         try:
             event = _generation(connection, data, started)
         except (ValueError, KeyError, IndexError, TypeError, AttributeError, UnicodeDecodeError):
@@ -106,7 +87,7 @@ def _generation(connection, data, started):
 
 def _count(usage, field):
     value = _first(usage.get(field), 0)
-    if not isinstance(value, int) or value > MAX_INT:
+    if not isinstance(value, int) or value > local_usage.scan.MAX_INT:
         raise ValueError("count")
     return value
 
