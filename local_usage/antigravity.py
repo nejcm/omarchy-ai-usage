@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import contextlib
 import glob
+import heapq
 import os
 import pathlib
 import sqlite3
@@ -12,6 +13,10 @@ import local_usage.scan
 
 ID = "antigravity"
 MAX_INT = 2 ** 63 - 1
+MAX_FILES = 1000
+MAX_ROWS = 10000
+MAX_BLOB_BYTES = 4 * 1024 * 1024
+BUDGET_BYTES = local_usage.scan.BUDGET_BYTES
 
 
 def query(home: str, env: dict) -> local_usage.scan.Query:
@@ -29,42 +34,61 @@ def acp_conversations_pattern(home: str) -> str:
 
 
 def _events(home, cutoff):
-    events = []
-    paths = glob.glob(os.path.join(conversations_directory(home), "*.db"))
-    paths += glob.glob(os.path.join(acp_conversations_pattern(home), "*.db"))
-    for path in sorted(paths):
+    """Newest conversations first, streamed so memory stays bounded by one row."""
+    budget = [BUDGET_BYTES]
+    for path in _recent(home, cutoff):
         try:
-            if os.path.getmtime(path) < cutoff:
-                continue
             uri = pathlib.Path(os.path.abspath(path)).as_uri() + "?mode=ro"
             with contextlib.closing(sqlite3.connect(uri, uri=True)) as connection:
-                events.extend(_conversation(connection, pathlib.Path(path).stem))
-        except (OSError, sqlite3.Error):
+                yield from _conversation(connection, pathlib.Path(path).stem, budget)
+        except sqlite3.Error:
             continue
-    return events
+        if budget[0] <= 0:
+            return
 
 
-def _conversation(connection, session):
-    steps = dict(connection.execute("SELECT idx, metadata FROM steps"))
-    started = _created(_first(connection.execute("SELECT data FROM trajectory_metadata_blob").fetchone()), 2)
-    events = []
-    for index, data in connection.execute("SELECT idx, data FROM gen_metadata"):
+def _recent(home, cutoff):
+    patterns = (os.path.join(conversations_directory(home), "*.db"), os.path.join(acp_conversations_pattern(home), "*.db"))
+    dated = ((_mtime(path), path) for pattern in patterns for path in glob.iglob(pattern))
+    return [path for mtime, path in heapq.nlargest(MAX_FILES, dated) if mtime >= cutoff]
+
+
+def _mtime(path):
+    try:
+        return os.path.getmtime(path)
+    except OSError:
+        return -1.0
+
+
+def _conversation(connection, session, budget):
+    row = connection.execute("SELECT data FROM trajectory_metadata_blob WHERE length(data) <= ?", (MAX_BLOB_BYTES,)).fetchone()
+    started = _created(_first(row), 2)
+    rows = connection.execute("SELECT idx, data, length(data) FROM gen_metadata WHERE length(data) <= ? LIMIT ?",
+                              (MAX_BLOB_BYTES, MAX_ROWS))
+    for index, data, size in rows:
+        budget[0] -= size
+        if budget[0] < 0:
+            return
         try:
-            event = _generation(data, steps, started)
+            event = _generation(connection, data, started)
         except (ValueError, KeyError, IndexError, TypeError, AttributeError, UnicodeDecodeError):
             continue
         if event:
             event.update(key="antigravity:%s:%d" % (session, index), session=session)
-            events.append(event)
-    return events
+            yield event
 
 
-def _generation(data, steps, started):
+def _step_metadata(connection, index):
+    row = connection.execute("SELECT metadata FROM steps WHERE idx = ? AND length(metadata) <= ?", (index, MAX_BLOB_BYTES)).fetchone()
+    return _first(row)
+
+
+def _generation(connection, data, started):
     generation = _fields(_fields(data)[1][0])
     usage = _fields(generation[4][0])
     labels = dict(_entry(entry) for entry in generation.get(20, ()))
     step = labels.get("last_step_index")
-    moment = _created(steps.get(int(step)), 1) if step and step.isdigit() else None
+    moment = _created(_step_metadata(connection, int(step)), 1) if step and step.isdigit() else None
     moment = moment or started
     if moment is None:
         return None

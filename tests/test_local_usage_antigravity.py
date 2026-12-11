@@ -6,6 +6,7 @@ import os
 import sqlite3
 import tempfile
 import unittest
+import unittest.mock
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -135,6 +136,28 @@ class SourceTests(AntigravityCase):
         self.directory.rmdir()
         self.scan()
         self.assertEqual(self.rows(), [])
+
+    def bounded_scan(self, budget_rows):
+        for index, name in enumerate(["conv-a", "conv-b", "conv-c"]):
+            self.conversation(name, [generation(model="x" * 64, input=1)] + [generation(input=1, output=1)] * 4)
+            os.utime(self.directory / ("%s.db" % name), (NOW - 100 + index, NOW - 100 + index))
+        size = len(generation(input=1, output=1))
+        limits = {"MAX_FILES": 2, "MAX_ROWS": 3, "MAX_BLOB_BYTES": size, "BUDGET_BYTES": budget_rows * size}
+        for name, value in limits.items():
+            patcher = unittest.mock.patch.object(local_usage.antigravity, name, value)
+            patcher.start()
+            self.addCleanup(patcher.stop)
+        self.scan()
+        return [row[0] for row in self.rows()]
+
+    def test_newest_files_rows_and_small_blobs_are_read(self):
+        self.assertEqual(self.bounded_scan(100), [
+            "antigravity:conv-b:1", "antigravity:conv-b:2", "antigravity:conv-b:3",
+            "antigravity:conv-c:1", "antigravity:conv-c:2", "antigravity:conv-c:3"])
+
+    def test_byte_budget_stops_the_read(self):
+        self.assertEqual(self.bounded_scan(4), [
+            "antigravity:conv-b:1", "antigravity:conv-c:1", "antigravity:conv-c:2", "antigravity:conv-c:3"])
 
 
 if __name__ == "__main__":
