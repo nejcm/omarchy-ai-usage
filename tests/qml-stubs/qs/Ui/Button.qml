@@ -1,4 +1,5 @@
 import QtQuick
+import qs.Commons as Commons
 import qs.Commons
 
 // Test stand-in for qs.Ui.Button: same focus and activation semantics as the host.
@@ -13,7 +14,7 @@ Item {
   property bool hasCursor: false
   property bool focusable: false
   property bool leftAlign: false
-  property color foreground: Color.foreground
+  property color foreground: Commons.Color.foreground
   property string fontFamily: Style.font.family
   property real fontSize: Style.font.body
   property real horizontalPadding: 8

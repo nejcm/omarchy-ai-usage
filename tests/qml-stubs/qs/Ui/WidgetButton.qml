@@ -8,6 +8,8 @@ Item {
   property bool labelVisible: false
   property bool hasVisualContent: false
   property real fixedWidth: -1
+  property real fixedHeight: -1
+  property real scaledVerticalPadding: 4
   property bool dimmed: false
   property string tooltipText: ""
   property color foreground: "#ffffff"

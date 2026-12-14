@@ -320,29 +320,34 @@ BarWidget {
     text: root.navbarRows.length === 0 ? "AI" : ""
     labelVisible: root.navbarRows.length === 0
     hasVisualContent: true
-    fixedWidth: root.navbarRows.length === 0 ? -1 : barRow.implicitWidth + scaledHorizontalMargin * 2
+    fixedWidth: root.navbarRows.length === 0 || root.vertical ? -1 : barRow.implicitWidth + scaledHorizontalMargin * 2
+    fixedHeight: root.navbarRows.length === 0 || !root.vertical ? -1 : barRow.implicitHeight + scaledVerticalPadding * 2
     dimmed: !root.loadedOnce && root.displayRows.length === 0
     tooltipText: Model.barTooltip(root.displayMode, root.navbarRows)
     onPressed: function(buttonCode) {
       if (buttonCode === Qt.LeftButton) root.togglePanel()
     }
 
-    Row {
+    Grid {
       id: barRow
       anchors.centerIn: parent
+      columns: root.vertical ? 1 : Math.max(1, root.navbarRows.length)
       spacing: Style.space(10)
+      horizontalItemAlignment: Grid.AlignHCenter
 
       Repeater {
         model: root.navbarRows
 
-        delegate: Row {
+        delegate: Grid {
           id: item
           required property var modelData
+          columns: root.vertical ? 1 : 2
           spacing: Style.space(4)
+          horizontalItemAlignment: Grid.AlignHCenter
+          verticalItemAlignment: Grid.AlignVCenter
 
           Image {
-            anchors.verticalCenter: parent.verticalCenter
-            width: Math.max(1, valueText.implicitHeight - Style.space(3))
+            width: Math.max(1, valueText.implicitHeight / Math.max(1, valueText.lineCount) - Style.space(3))
             height: width
             fillMode: Image.PreserveAspectFit
             sourceSize: Qt.size(-1, height * 2)
@@ -352,7 +357,12 @@ BarWidget {
           Text {
             id: valueText
             textFormat: Text.PlainText
-            text: Model.barValue(item.modelData, root.displayMode, root.showLongTerm)
+            readonly property string value: Model.barValue(item.modelData, root.displayMode, root.showLongTerm)
+            text: root.vertical ? value.split(/·| \/ /).join("\n") : value
+            width: root.vertical ? root.barSize - Style.space(4) : implicitWidth
+            horizontalAlignment: Text.AlignHCenter
+            fontSizeMode: root.vertical ? Text.HorizontalFit : Text.FixedSize
+            minimumPixelSize: 7
             color: root.colorWarnings && valueText.longTerm !== null && valueText.longTerm >= root.warningThreshold ? Model.usageColor(valueText.longTerm) : button.foreground
             readonly property var longTerm: Model.longTermPercent(item.modelData)
             font.family: button.fontFamily

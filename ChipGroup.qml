@@ -1,5 +1,6 @@
 import QtQuick
 import qs.Commons
+import qs.Commons as Commons
 import qs.Ui
 
 // The shell's ButtonGroup is a fixed Row; this keeps its option/cursor API but wraps.
@@ -8,7 +9,7 @@ Flow {
 
   property var options: []
   property string value: ""
-  property color foreground: Color.foreground
+  property color foreground: Commons.Color.foreground
   property string fontFamily: Style.font.family
   property int cursorIndex: -1
 

@@ -195,5 +195,22 @@ Item {
       compare(process.running, true)
       compare(process.starts, 1)
     }
+
+    function test_vertical_bar_stacks_providers_within_bar_width() {
+      var button = harness.find(widget(), function(item) { return item.fixedHeight !== undefined })
+      widget().rows = [
+        { provider: "claude", name: "Claude", status: "ok", metrics: [{ label: "Session", percent: 40 }] },
+        { provider: "codex", name: "Codex", status: "ok", metrics: [{ label: "Session", percent: 70 }] }
+      ]
+      compare(button.fixedHeight, -1)
+      verify(button.fixedWidth > 0)
+      widget().vertical = true
+      compare(button.fixedWidth, -1)
+      verify(button.fixedHeight > 0)
+      var grid = harness.find(button, function(item) { return item.columns !== undefined })
+      compare(grid.columns, 1)
+      widget().vertical = false
+      widget().rows = []
+    }
   }
 }

@@ -1,4 +1,5 @@
 import QtQuick
+import qs.Commons as Commons
 import qs.Commons
 
 Item {
@@ -6,7 +7,7 @@ Item {
 
   property var options: []
   property var value: undefined
-  property color foreground: Color.foreground
+  property color foreground: Commons.Color.foreground
   property string fontFamily: Style.font.family
   property bool focusable: true
   property int cursorIndex: -1

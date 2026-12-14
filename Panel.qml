@@ -2,6 +2,7 @@ import QtQuick
 import QtQuick.Window
 import Quickshell
 import qs.Commons
+import qs.Commons as Commons
 import qs.Ui
 import "Model.js" as Model
 
@@ -24,7 +25,7 @@ Panel {
   readonly property bool refreshing: hostWidget ? hostWidget.refreshing : false
   readonly property string refreshedAt: hostWidget ? hostWidget.refreshedAt : ""
   readonly property bool localUsage: hostWidget ? hostWidget.localUsage === true : false
-  readonly property color contentForeground: bar ? bar.barForeground : Color.foreground
+  readonly property color contentForeground: bar ? bar.barForeground : Commons.Color.foreground
   readonly property string contentFontFamily: bar ? bar.fontFamily : Style.font.family
   readonly property color dimForeground: Qt.darker(contentForeground, 1.5)
 

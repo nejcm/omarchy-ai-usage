@@ -1,12 +1,13 @@
 import QtQuick
 import qs.Commons
+import qs.Commons as Commons
 import qs.Ui
 import "Model.js" as Model
 
 Column {
   id: root
   required property var hostWidget
-  property color foreground: Color.foreground
+  property color foreground: Commons.Color.foreground
   property string fontFamily: Style.font.family
   property bool resetArmed: false
   spacing: Style.space(12)
@@ -313,7 +314,7 @@ Column {
     text: "Confirm reset"
     tooltipText: "Restore all settings to their defaults"
     selected: true
-    foreground: Color.urgent
+    foreground: Commons.Color.urgent
     fontFamily: root.fontFamily
     focusable: true
     Keys.enabled: false
