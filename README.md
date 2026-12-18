@@ -36,7 +36,7 @@ when needed.
 | OpenCode Go | Session, weekly, and monthly limits | Yes |
 | Cursor | Total usage, Cursor models, and other models | No |
 | Grok | Weekly shared pool and pay-as-you-go cap | No |
-| Antigravity | Gemini 5-hour and weekly pools, every other weekly pool, other 5-hour pools once used | No |
+| Antigravity | Gemini 5-hour and weekly pools | No |
 | Z.ai | Session and weekly limits, and monthly web searches | No |
 
 The limits view reports subscription allowances. The Usage tab reports local

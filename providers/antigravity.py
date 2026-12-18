@@ -26,7 +26,7 @@ USAGE_URL = "https://daily-cloudcode-pa.googleapis.com/v1internal:retrieveUserQu
 USER_AGENT = "antigravity/hub/2.24.0 (aidev_client; os_type=linux; arch=x64; cl=963137146)"
 KEYRING_LOOKUP = ("secret-tool", "lookup", "service", "gemini", "username", "antigravity")
 WINDOWS = {"5h": ("", 5 * 60), "weekly": (" Weekly", 7 * 24 * 60)}
-FAMILY_ORDER = ("Gemini", "Claude/GPT")
+GEMINI_BUCKETS = {"gemini-5h": ("Gemini", 5 * 60), "gemini-weekly": ("Gemini Weekly", 7 * 24 * 60)}
 # Some backend replicas answer with an untracked quota: everything unused, each reset at now + window.
 ATTEMPTS = 3
 FRESH_TOLERANCE = timedelta(minutes=1)
@@ -96,47 +96,27 @@ def _refresh(request, refresh_token: str):
     return token, None
 
 
-def _family(bucket_id: str, group: dict) -> str:
-    if bucket_id in ("gemini-5h", "gemini-weekly"):
-        return "Gemini"
-    if bucket_id.startswith("3p-"):
-        return "Claude/GPT"
-    return str(group.get("displayName") or bucket_id).strip()
-
-
-def _rank(metric: dict) -> tuple:
-    family = metric["family"]
-    return (FAMILY_ORDER.index(family) if family in FAMILY_ORDER else len(FAMILY_ORDER), metric["windowMinutes"])
-
-
 def parse(payload: dict) -> list:
-    """Every 5-hour and weekly pool, except unused 5-hour pools other than Gemini's."""
+    """Gemini's 5-hour and weekly pools."""
     groups = payload.get("groups")
     if not isinstance(groups, list):
         return []
-    seen = set()
-    metrics = []
+    metrics = {}
     for group in groups:
         if not isinstance(group, dict) or not isinstance(group.get("buckets"), list):
             continue
         for bucket in group["buckets"]:
             if not isinstance(bucket, dict) or bucket.get("disabled") is True:
                 continue
-            bucket_id = str(bucket.get("bucketId") or "").strip()
-            window = WINDOWS.get(str(bucket.get("window") or bucket_id.rsplit("-", 1)[-1]))
+            label, minutes = GEMINI_BUCKETS.get(str(bucket.get("bucketId") or "").strip(), (None, None))
             fraction = common.number(bucket.get("remainingFraction"))
-            if not bucket_id or bucket_id in seen or window is None or fraction is None:
+            if label is None or label in metrics or fraction is None:
                 continue
-            seen.add(bucket_id)
-            family = _family(bucket_id, group)
-            suffix, minutes = window
             used = common.percent((1.0 - max(0.0, min(1.0, fraction))) * 100.0)
-            if used == 0 and not suffix and family != "Gemini":
-                continue
-            metric = common.metric(family + suffix, used, common.reset_iso(bucket.get("resetTime")), minutes)
+            metric = common.metric(label, used, common.reset_iso(bucket.get("resetTime")), minutes)
             if metric:
-                metrics.append(dict(metric, family=family))
-    return [{k: v for k, v in metric.items() if k != "family"} for metric in sorted(metrics, key=_rank)]
+                metrics[label] = metric
+    return [metrics[label] for label, _ in GEMINI_BUCKETS.values() if label in metrics]
 
 
 def _is_untracked(payload: dict, now: datetime) -> bool:

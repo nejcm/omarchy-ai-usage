@@ -34,9 +34,7 @@ class AntigravityTests(ProviderCase):
         request = FakeRequest(self.routes())
         row = antigravity.collect(request, self.home, {})
         self.assertEqual(row["status"], common.OK)
-        self.assertEqual(self.labels(row["metrics"]), [
-            ("Gemini", 8.0, 300), ("Gemini Weekly", 14.0, 10080),
-            ("Claude/GPT Weekly", 0.0, 10080), ("Gemini 4 Argon Weekly", 0.0, 10080)])
+        self.assertEqual(self.labels(row["metrics"]), [("Gemini", 8.0, 300), ("Gemini Weekly", 14.0, 10080)])
         self.assertEqual(row["metrics"][0]["resetsAt"], "2026-08-23T04:25:14Z")
         self.assertEqual(len(request.calls), 1)
         self.assertIn("daily-cloudcode-pa.googleapis.com", request.calls[0]["url"])
@@ -73,10 +71,10 @@ class AntigravityTests(ProviderCase):
         payload["groups"][0]["buckets"][1]["resetTime"] = "2030-01-01T00:00:00Z"
         self.assertFalse(antigravity._is_untracked(payload, datetime.now(timezone.utc)))
 
-    def test_used_claude_session_is_shown(self):
+    def test_claude_gpt_pools_are_hidden(self):
         payload = load("antigravity_usage.json")
-        payload["groups"][1]["buckets"][1]["remainingFraction"] = 0.8
-        self.assertIn(("Claude/GPT", 20.0, 300), self.labels(antigravity.parse(payload)))
+        payload["groups"][1]["buckets"][1]["remainingFraction"] = 0
+        self.assertEqual([m["label"] for m in antigravity.parse(payload)], ["Gemini", "Gemini Weekly"])
 
     def test_idle_gemini_session_is_shown(self):
         payload = load("antigravity_usage.json")
@@ -91,9 +89,8 @@ class AntigravityTests(ProviderCase):
     def test_unknown_window_and_disabled_buckets_ignored(self):
         payload = load("antigravity_usage.json")
         payload["groups"][0]["buckets"].append({"bucketId": "gemini-image-daily", "window": "daily", "remainingFraction": 0.1})
-        payload["groups"][2]["buckets"][0]["disabled"] = True
-        self.assertEqual([m["label"] for m in antigravity.parse(payload)],
-                         ["Gemini", "Gemini Weekly", "Claude/GPT Weekly"])
+        payload["groups"][0]["buckets"][0]["disabled"] = True
+        self.assertEqual([m["label"] for m in antigravity.parse(payload)], ["Gemini"])
 
     def test_missing_fraction_drops_line(self):
         payload = load("antigravity_usage.json")
