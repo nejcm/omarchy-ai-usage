@@ -184,6 +184,11 @@ assert.equal(longTermPercent({status:"ok", metrics:[
   {percent:10, windowMinutes:300}, {percent:20, windowMinutes:10080}, {percent:70, windowMinutes:10080}]}), 20);
 assert.equal(longTermPercent({status:"ok", metrics:[{percent:30}, {percent:60}]}), 60);
 assert.equal(longTermPercent({status:"unavailable", metrics:[]}), null);
+const agy = {provider:"antigravity", status:"ok", metrics:[
+  {label:"Gemini", percent:8, windowMinutes:300}, {label:"Gemini Weekly", percent:28, windowMinutes:10080},
+  {label:"Claude/GPT", percent:100, windowMinutes:300}, {label:"Claude/GPT Weekly", percent:50, windowMinutes:10080}]};
+assert.equal(barValue(agy, "used", true), "8%\u00b728%");
+assert.equal(isWarning(agy, 90), false);
 assert.equal(percentText(42.4), "42%");
 assert.equal(percentText(42.5), "43%");
 assert.equal(percentText(0), "0%");

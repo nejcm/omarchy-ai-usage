@@ -155,13 +155,21 @@ function hasData(row) {
   return !!row && (row.status === "ok" || row.status === "stale")
 }
 
+var BAR_LABELS = { antigravity: ["Gemini", "Gemini Weekly"] }
+
+function barMetrics(row) {
+  var labels = BAR_LABELS[row.provider]
+  return labels ? row.metrics.filter(function(metric) { return labels.indexOf(metric.label) >= 0 }) : row.metrics
+}
+
 function primaryPercent(row, highest) {
   if (!hasData(row) || !row.metrics || row.metrics.length === 0) return null
+  var metrics = barMetrics(row)
   var best = null
   var shortest = null
   var shortestWindow = null
-  for (var i = 0; i < row.metrics.length; i++) {
-    var metric = row.metrics[i]
+  for (var i = 0; i < metrics.length; i++) {
+    var metric = metrics[i]
     if (metric.percent === null || metric.percent === undefined) continue
     var value = Number(metric.percent)
     if (isNaN(value)) continue
@@ -179,11 +187,12 @@ function primaryPercent(row, highest) {
 // distinct: null unless a longer window than the shortest exists, so single-limit rows don't repeat.
 function longTermPercent(row, distinct) {
   if (!hasData(row) || !row.metrics) return null
+  var metrics = barMetrics(row)
   var longest = null
   var shortest = null
   var value = null
-  for (var i = 0; i < row.metrics.length; i++) {
-    var metric = row.metrics[i]
+  for (var i = 0; i < metrics.length; i++) {
+    var metric = metrics[i]
     var percent = Number(metric.percent)
     var minutes = Number(metric.windowMinutes)
     if (metric.percent === null || metric.percent === undefined || isNaN(percent)) continue
