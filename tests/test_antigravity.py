@@ -95,10 +95,10 @@ class AntigravityTests(ProviderCase):
         self.assertEqual([m["label"] for m in antigravity.parse(payload)],
                          ["Gemini", "Gemini Weekly", "Claude/GPT Weekly"])
 
-    def test_missing_fraction_drops_line(self):
+    def test_missing_fraction_is_exhausted(self):
         payload = load("antigravity_usage.json")
         del payload["groups"][0]["buckets"][1]["remainingFraction"]
-        self.assertNotIn("Gemini", [m["label"] for m in antigravity.parse(payload)])
+        self.assertEqual(self.labels(antigravity.parse(payload))[0], ("Gemini", 100.0, 300))
 
     def test_duplicate_bucket_first_wins(self):
         payload = load("antigravity_usage.json")
@@ -122,6 +122,60 @@ class AntigravityTests(ProviderCase):
         self.assertEqual(antigravity.parse({"groups": [None, {"buckets": "x"}]}), [])
         self.assertEqual(antigravity.parse({"groups": [{"buckets": [None, {"bucketId": "gemini-5h",
                                                                            "remainingFraction": "bad"}]}]}), [])
+
+    def unified_auth(self, expiry="2030-01-01T00:00:00Z"):
+        auth = self.valid_auth()
+        auth["token"]["expiry"] = expiry
+        return dict(auth, unified=True)
+
+    def unified_status(self):
+        return {"buckets": [{"remainingFraction": 1, "model": {"modelId": "gemini-3.8-flash"}}],
+                "quotaSummary": {"groups": [
+                    {"buckets": [{"bucketId": "gemini-weekly", "refreshWindowLabel": "weekly",
+                                  "remainingFraction": 0.75, "resetTime": "2030-01-07T00:00:00Z"},
+                                 {"bucketId": "gemini-5h", "refreshWindowLabel": "5h",
+                                  "remainingFraction": 0.5, "resetTime": "2030-01-01T05:00:00Z"}]},
+                    {"buckets": [{"bucketId": "3p-weekly", "refreshWindowLabel": "weekly",
+                                  "resetTime": "2030-01-03T00:00:00Z"},
+                                 {"bucketId": "3p-5h", "refreshWindowLabel": "5h",
+                                  "remainingFraction": 1, "disabled": True}]}]}}
+
+    def test_unified_session_reads_aicode_quota_status(self):
+        write(self.home, self.AUTH, self.unified_auth())
+        request = FakeRequest({"fetchQuotaStatus": common.Response(200, self.unified_status())})
+        row = antigravity.collect(request, self.home, {})
+        self.assertEqual(self.labels(row["metrics"]), [
+            ("Gemini", 50.0, 300), ("Gemini Weekly", 25.0, 10080), ("Claude/GPT Weekly", 100.0, 10080)])
+        self.assertEqual((request.calls[0]["method"], request.calls[0]["url"]),
+                         ("GET", antigravity.UNIFIED_USAGE_URL))
+
+    def test_unified_session_without_summary_is_malformed(self):
+        write(self.home, self.AUTH, self.unified_auth())
+        request = FakeRequest({"fetchQuotaStatus": common.Response(200, {"buckets": []})})
+        self.assertEqual(antigravity.collect(request, self.home, {})["error"], "malformed-response")
+
+    def test_unified_token_refreshes_with_unified_client(self):
+        write(self.home, self.AUTH, self.unified_auth(expiry="2001-09-09T01:46:40Z"))
+        request = FakeRequest({"oauth2.googleapis.com/token": common.Response(200, {"access_token": "NEW"}),
+                               "fetchQuotaStatus": common.Response(200, self.unified_status())})
+        with mock.patch.object(antigravity, "_refresh", wraps=antigravity._refresh) as refresh:
+            self.assertEqual(antigravity.collect(request, self.home, {})["status"], common.OK)
+        self.assertEqual(refresh.call_args.args[2], antigravity.UNIFIED_CLIENT)
+        self.assertEqual(request.calls[1]["headers"]["Authorization"], "Bearer NEW")
+
+    def test_keyring_prefers_unified_entry(self):
+        with mock.patch.object(antigravity.subprocess, "run",
+                               return_value=mock.Mock(returncode=0, stdout="{}")) as run:
+            self.assertEqual(_REAL_READ_KEYRING({}), "{}")
+        self.assertEqual(run.call_args.args[0][-1], "antigravity-unified")
+
+    def test_t3_acp_token_used_when_cli_file_missing(self):
+        write(self.home, ".t3/userdata/providers/antigravity/install/antigravity-acp/antigravity-oauth-token",
+              self.valid_auth())
+        request = FakeRequest(self.routes())
+        self.assertEqual(antigravity.collect(request, self.home, {})["status"], common.OK)
+        self.assertIn("retrieveUserQuotaSummary", request.calls[0]["url"])
+        self.keyring.assert_not_called()
 
     def test_missing_auth(self):
         self.assertEqual(antigravity.collect(FakeRequest({}), self.home, {})["status"], common.NOT_SIGNED_IN)

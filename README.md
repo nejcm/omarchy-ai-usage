@@ -151,7 +151,7 @@ stays with their own tools. See [Claude OAuth refresh](#claude-oauth-refresh) fo
 | OpenCode | `~/.local/share/opencode/auth.json` | `XDG_DATA_HOME`, `OPENCODE_DATA_DIR` |
 | Cursor | `~/.config/cursor/auth.json` | `XDG_CONFIG_HOME` |
 | Grok | `~/.grok/auth.json` | `GROK_HOME` |
-| Antigravity | `~/.gemini/antigravity-cli/antigravity-oauth-token`, else the Secret Service keyring (`secret-tool`) | — |
+| Antigravity | `~/.gemini/antigravity-cli/antigravity-oauth-token`, else T3 Code's `~/.t3/userdata/providers/antigravity/*/antigravity-acp/antigravity-oauth-token`, else the Secret Service keyring (`secret-tool`) | — |
 | Z.ai | `~/.chelper/config.yaml` (`api_key`), else the Z.ai `ANTHROPIC_AUTH_TOKEN` in `~/.claude/settings.json` | `CLAUDE_CONFIG_DIR` |
 
 Local usage never contacts anything: it opens the tools' logs read-only and
@@ -342,7 +342,7 @@ recognize a rejected refresh; that body is not included in usage output.
 | OpenCode | `opencode.ai` |
 | Cursor | `api2.cursor.sh` |
 | Grok | `cli-chat-proxy.grok.com` |
-| Antigravity | `daily-cloudcode-pa.googleapis.com`, `oauth2.googleapis.com` |
+| Antigravity | `aicode.googleapis.com` (`agy` 1.6+ unified sign-in), `daily-cloudcode-pa.googleapis.com`, `oauth2.googleapis.com` |
 | Z.ai | `api.z.ai` |
 
 ### Claude OAuth refresh
