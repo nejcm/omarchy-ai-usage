@@ -24,7 +24,7 @@ CLIENT_SECRET = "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"
 USAGE_URL = "https://daily-cloudcode-pa.googleapis.com/v1internal:retrieveUserQuotaSummary"
 # shortcut: Google returns the Gemini groups only to an Antigravity client UA; bump if they disappear again.
 USER_AGENT = "antigravity/hub/2.24.0 (aidev_client; os_type=linux; arch=x64; cl=963137146)"
-KEYRING_LOOKUP = ("secret-tool", "lookup", "service", "gemini", "username", "antigravity")
+KEYRING_USERNAMES = ("antigravity-unified", "antigravity")
 WINDOWS = {"5h": ("", 5 * 60), "weekly": (" Weekly", 7 * 24 * 60)}
 FAMILY_ORDER = ("Gemini", "Claude/GPT")
 # Some backend replicas answer with an untracked quota: everything unused, each reset at now + window.
@@ -38,12 +38,16 @@ def credentials_path(home: str, env: dict) -> str:
 
 
 def _read_keyring(env: dict):
-    try:
-        result = subprocess.run(KEYRING_LOOKUP, stdin=subprocess.DEVNULL, capture_output=True,
-                                encoding="utf-8", errors="replace", env=env, timeout=5)
-    except (OSError, subprocess.SubprocessError):
-        return None
-    return result.stdout if result.returncode == 0 and result.stdout.strip() else None
+    for username in KEYRING_USERNAMES:
+        try:
+            result = subprocess.run(("secret-tool", "lookup", "service", "gemini", "username", username),
+                                    stdin=subprocess.DEVNULL, capture_output=True,
+                                    encoding="utf-8", errors="replace", env=env, timeout=5)
+        except (OSError, subprocess.SubprocessError):
+            return None
+        if result.returncode == 0 and result.stdout.strip():
+            return result.stdout
+    return None
 
 
 def read_credentials(home: str, env: dict):
