@@ -53,6 +53,11 @@ class MainEntryTests(ProviderCase):
 
 
 class TransportTests(unittest.TestCase):
+    def test_scheme_must_be_https(self):
+        response = usage.request("GET", "http://api.anthropic.com/x", ("api.anthropic.com",), {})
+        self.assertEqual(response.status, 0)
+        self.assertEqual(response.error, "scheme-not-allowed")
+
     def test_host_allow_list(self):
         response = usage.request("GET", "https://example.com/x", ("api.anthropic.com",), {})
         self.assertEqual(response.status, 0)

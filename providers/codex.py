@@ -91,17 +91,34 @@ def parse(payload: dict) -> list:
         pct = common.percent(window.get("used_percent"))
         if pct is None:
             continue
-        reset = common.reset_iso(window.get("reset_at"))
-        if not reset and window.get("reset_after_seconds") is not None:
-            try:
-                reset = common.reset_iso(time.time() + float(window["reset_after_seconds"]))
-            except (TypeError, ValueError):
-                reset = ""
+        reset = _reset(window)
         seconds = common.number(window.get("limit_window_seconds"))
         metric = common.metric(label, pct, reset, seconds / 60 if seconds and seconds > 0 else None)
         if metric:
             metrics.append(metric)
+    spend = _spend_limit(payload)
+    if spend:
+        metrics.append(spend)
     return metrics
+
+
+def _reset(window: dict) -> str:
+    reset = common.reset_iso(window.get("reset_at"))
+    if not reset and window.get("reset_after_seconds") is not None:
+        try:
+            reset = common.reset_iso(time.time() + float(window["reset_after_seconds"]))
+        except (TypeError, ValueError):
+            reset = ""
+    return reset
+
+
+def _spend_limit(payload: dict):
+    # Business/Enterprise usage-based seats: openai/codex codex-backend-openapi-models SpendControlStatusDetails.
+    control = payload.get("spend_control")
+    limit = control.get("individual_limit") if isinstance(control, dict) else None
+    if not isinstance(limit, dict):
+        return None
+    return common.metric("Spend limit", common.percent(limit.get("used_percent")), _reset(limit))
 
 
 def collect(request, home: str, env: dict) -> dict:

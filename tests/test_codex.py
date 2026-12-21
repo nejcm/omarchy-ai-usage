@@ -51,6 +51,14 @@ class CodexTests(ProviderCase):
         self.assertEqual([m["windowMinutes"] for m in codex.parse(load("codex_usage.json"))], [300, 10080])
         self.assertEqual(codex.parse({"rate_limit": {"primary_window": "bad"}}), [])
 
+    def test_spend_control_individual_limit(self):
+        payload = {"rate_limit": None, "spend_control": {"reached": False, "individual_limit": {
+            "limit": "100", "used": "42", "remaining": "58", "used_percent": 42, "remaining_percent": 58,
+            "reset_after_seconds": 3600, "reset_at": 1791732908}}}
+        self.assertEqual(codex.parse(payload), [common.metric("Spend limit", 42.0, common.reset_iso(1791732908))])
+        self.assertEqual(codex.parse({"spend_control": {"reached": True, "individual_limit": None}}), [])
+        self.assertEqual(codex.parse({"spend_control": "bad"}), [])
+
     def test_expired_auth(self):
         write(self.home, self.AUTH, {"tokens": {"access_token": make_jwt(PAST_EXP)}})
         request = FakeRequest({"": common.Response(200, {})})

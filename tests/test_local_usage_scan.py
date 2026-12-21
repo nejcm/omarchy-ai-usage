@@ -386,6 +386,25 @@ class EdgeCaseTests(ScanCase):
         self.assertEqual(self.keys(), ["k1", "k2"])
         self.assertEqual(self.offset(path), path.stat().st_size)
 
+    def test_cache_directory_is_private(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = os.path.join(directory, "cache", "usage.db")
+            os.makedirs(os.path.dirname(path))
+            os.chmod(os.path.dirname(path), 0o755)
+            local_usage.scan.open_database(path).close()
+            self.assertEqual(os.stat(os.path.dirname(path)).st_mode & 0o777, 0o700)
+
+    def test_symlinked_cache_directory_is_refused_unchanged(self):
+        with tempfile.TemporaryDirectory() as directory:
+            shared = os.path.join(directory, "shared")
+            os.makedirs(shared)
+            os.chmod(shared, 0o750)
+            os.symlink(shared, os.path.join(directory, "cache"))
+            with self.assertRaises(OSError):
+                local_usage.scan.open_database(os.path.join(directory, "cache", "usage.db"))
+            self.assertEqual(os.stat(shared).st_mode & 0o777, 0o750)
+            self.assertEqual(os.listdir(shared), [])
+
     def test_corrupt_cache_is_recreated(self):
         with tempfile.TemporaryDirectory() as directory:
             path = os.path.join(directory, "cache", "usage.db")

@@ -9,7 +9,8 @@ reset countdowns, and locally-logged token usage.
 [claude] 42%  [chatgpt] 18%  [opencode] 7%  [cursor] 2%  [grok] 5%  [antigravity] 12%  [z.ai] 25%
 ```
 
-The bar shows each provider's most-used limit. Hover the widget to see
+The bar shows each provider's shortest timed limit, or its highest limit when
+none is timed (such as the Codex spend limit alone). Hover the widget to see
 every limit (session, weekly, monthly) for each provider in the bar. Click it to see your plan and
 when your allowance resets; the header shows how long ago the reading was
 refreshed. The last reading is cached, so the bar fills in immediately after
@@ -32,7 +33,7 @@ when needed.
 | Provider | Usage shown | Local usage |
 | --- | --- | --- |
 | Claude Code | Session and weekly limits | Yes |
-| Codex | Session and weekly limits | Yes |
+| Codex | Session and weekly limits, and the spend limit on usage-based Business or Enterprise seats | Yes |
 | OpenCode Go | Session, weekly, and monthly limits | Yes |
 | Cursor | Total usage, Cursor models, and other models | No |
 | Grok | Weekly shared pool and pay-as-you-go cap | No |
@@ -156,7 +157,8 @@ stays with their own tools. See [Claude OAuth refresh](#claude-oauth-refresh) fo
 
 Local usage never contacts anything: it opens the tools' logs read-only and
 aggregates the totals into `$XDG_CACHE_HOME/omarchy-ai-usage/usage.db` (default
-`~/.cache/omarchy-ai-usage/usage.db`). The database is a cache: deleting it
+`~/.cache/omarchy-ai-usage/usage.db`), whose directory is kept owner-only
+(`0700`); a symlinked cache directory is refused rather than changed. The database is a cache: deleting it
 rescans the surviving logs, so totals for logs a tool has already deleted are
 lost. Events older than a year are pruned, and files untouched for a year are
 skipped. The OpenCode and Antigravity databases are re-read only when a
@@ -328,7 +330,7 @@ real tokens or unredacted responses.
 
 ### Transport safeguards
 
-The shared transport uses a per-provider host allow-list, a 10-second default
+The shared transport accepts only HTTPS URLs, uses a per-provider host allow-list, a 10-second default
 timeout per socket operation, and no HTTP redirects. A run that exceeds 60
 seconds is stopped by the bar widget with SIGTERM. Authorization headers
 cannot be forwarded to another host. Errors use bounded codes rather than raw
