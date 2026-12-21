@@ -253,6 +253,16 @@ Column {
   }
   Toggle {
     width: parent.width
+    label: "Show pace projection"
+    titleSize: Style.font.body
+    description: "In the panel, project each timed limit at its current pace: usage at reset, or when it runs out."
+    checked: root.hostWidget.showPaceProjection
+    foreground: root.foreground
+    fontFamily: root.fontFamily
+    onClicked: root.hostWidget.saveSetting("showPaceProjection", !checked)
+  }
+  Toggle {
+    width: parent.width
     label: "Desktop notifications"
     titleSize: Style.font.body
     description: "Once per limit period, including providers hidden from the navbar."

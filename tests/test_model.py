@@ -25,6 +25,7 @@ assert.equal(reset.refreshIntervalSec, 300);
 assert.equal(reset.displayMode, "used");
 assert.equal(reset.warningThreshold, 80);
 assert.equal(reset.colorWarnings, true);
+assert.equal(reset.showPaceProjection, true);
 assert.equal(reset.desktopNotifications, false);
 assert.deepEqual(reset.warningState, saved.warningState);
 assert.deepEqual(saved.providerOrder, ["cursor", "codex", "claude"]);
@@ -43,6 +44,48 @@ assert.deepEqual(moveItem(order, "missing", 0), order);
 assert.deepEqual(moveItem(saved.providerOrder, "claude", 0), ["claude", "cursor", "codex"]);
 const seqOrder = {0: "cursor", 1: "codex", 2: "claude", length: 3};
 assert.deepEqual(moveItem(seqOrder, "claude", 0), ["claude", "cursor", "codex"]);
+console.log("OK");
+"""
+        run_node(self, script)
+
+    @requires_node
+    def test_pace_projection(self):
+        source = model_source()
+        script = 'process.env.TZ = "UTC";\n' + source + """
+const assert = require("node:assert/strict");
+const at = iso => Date.parse(iso);
+const weekly = percent => ({label:"Weekly", percent, resetsAt:"2026-03-07T12:00:00Z", windowMinutes:10080});
+const tue = at("2026-03-03T12:00:00Z");  // 3 of 7 days elapsed
+assert.equal(projectionText(weekly(30), tue), "On pace. 30% left by reset");
+assert.equal(projectionText(weekly(0), tue), "On pace. 100% left by reset");
+assert.equal(projectionRunsOut(weekly(30), tue), false);
+const out = paceProjection(weekly(60), tue);
+assert.equal(Math.round(out.projected), 140);
+assert.equal(out.left, 0);
+assert.equal(out.runsOutMs, at("2026-03-05T12:00:00Z"));
+assert.equal(projectionText(weekly(60), tue), "Runs out Thu 12:00. 2d 0h before reset");
+assert.equal(projectionRunsOut(weekly(60), tue), true);
+
+const session = {label:"Session", percent:80, resetsAt:"2026-03-03T15:00:00Z", windowMinutes:300};
+assert.equal(projectionText(session, tue), "Runs out 12:30. 2h 30m before reset");
+assert.equal(projectionText(Object.assign({}, session, {percent:20}), tue), "On pace. 50% left by reset");
+
+// Too early in the window, already at the limit, or not enough metric data: no projection.
+assert.equal(paceProjection(session, at("2026-03-03T10:19:00Z")), null);
+assert.notEqual(paceProjection(Object.assign({}, session, {percent:5}), at("2026-03-03T10:31:00Z")), null);
+assert.equal(projectionText(Object.assign({}, session, {percent:100}), tue), "");
+assert.equal(projectionText(Object.assign({}, session, {percent:null}), tue), "");
+assert.equal(projectionText(Object.assign({}, session, {percent:"bad"}), tue), "");
+assert.equal(projectionText(Object.assign({}, session, {windowMinutes:null}), tue), "");
+assert.equal(projectionText(Object.assign({}, session, {resetsAt:""}), tue), "");
+assert.equal(projectionText(session, at("2026-03-03T16:00:00Z")), "");
+assert.equal(projectionText(null, tue), "");
+assert.equal(projectionRunsOut(null, tue), false);
+
+assert.equal(resetText("2026-03-03T12:45:00Z", tue), "45m");
+assert.equal(resetText("2026-03-03T15:10:00Z", tue), "3h 10m");
+assert.equal(resetText("2026-03-07T12:00:00Z", tue), "4d 0h");
+assert.equal(resetText("2026-03-03T11:00:00Z", tue), "now");
 console.log("OK");
 """
         run_node(self, script)

@@ -30,6 +30,7 @@ BarWidget {
   readonly property string displayMode: setting("displayMode", Model.SETTING_DEFAULTS.displayMode)
   readonly property bool showLongTerm: setting("showLongTerm", Model.SETTING_DEFAULTS.showLongTerm) === true
   readonly property bool colorWarnings: setting("colorWarnings", Model.SETTING_DEFAULTS.colorWarnings) === true
+  readonly property bool showPaceProjection: setting("showPaceProjection", Model.SETTING_DEFAULTS.showPaceProjection) === true
   readonly property bool desktopNotifications: setting("desktopNotifications", Model.SETTING_DEFAULTS.desktopNotifications) === true
   readonly property bool localUsage: setting("localUsage", Model.SETTING_DEFAULTS.localUsage) === true
   readonly property int warningThreshold: Model.warningThreshold(setting("warningThreshold", Model.SETTING_DEFAULTS.warningThreshold))

@@ -18,6 +18,7 @@ Item {
     property bool showLongTerm: false
     property int warningThreshold: 80
     property bool colorWarnings: true
+    property bool showPaceProjection: true
     property bool desktopNotifications: false
     property bool localUsage: true
     property var saved: []
@@ -50,6 +51,7 @@ Item {
     property string refreshedAt: ""
     property bool refreshing: false
     property bool colorWarnings: true
+    property bool showPaceProjection: true
     property int warningThreshold: 80
     property string displayMode: "used"
     property bool showLongTerm: false

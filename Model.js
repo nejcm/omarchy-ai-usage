@@ -24,6 +24,7 @@ var SETTING_DEFAULTS = {
   showLongTerm: false,
   warningThreshold: 80,
   colorWarnings: true,
+  showPaceProjection: true,
   desktopNotifications: false,
   localUsage: true,
   usageWindow: "7d"
@@ -388,7 +389,10 @@ function resetText(iso, nowMs) {
   if (isNaN(target)) return ""
   var now = (nowMs === undefined || nowMs === null) ? Date.now() : nowMs
   var minutes = Math.floor((target - now) / 60000)
-  if (minutes <= 0) return "now"
+  return minutes <= 0 ? "now" : durationText(minutes)
+}
+
+function durationText(minutes) {
   if (minutes < 60) return minutes + "m"
   var hours = Math.floor(minutes / 60)
   if (hours < 24) return hours + "h " + (minutes % 60) + "m"
@@ -403,6 +407,51 @@ function elapsedFraction(metric, nowMs) {
   var now = (nowMs === undefined || nowMs === null) ? Date.now() : nowMs
   var left = (target - now) / (minutes * 60000)
   return left < 0 || left > 1 ? -1 : 1 - left
+}
+
+// Below this share of the window the pace is mostly noise, so no projection is shown.
+var PROJECTION_MIN_ELAPSED = 0.1
+
+// Linear projection of a timed limit at its current pace, or null when there is too little data.
+// projected/left are percentages at reset; runsOutMs is set when the limit would be used up first.
+function paceProjection(metric, nowMs) {
+  var elapsed = elapsedFraction(metric, nowMs)
+  if (elapsed < PROJECTION_MIN_ELAPSED) return null
+  var used = Number(metric.percent)
+  if (metric.percent === null || metric.percent === undefined || !isFinite(used) || used < 0 || used >= 100) return null
+  var projected = used / elapsed
+  if (projected <= 100) return { projected: projected, left: 100 - projected, runsOutMs: null }
+  var windowMs = Number(metric.windowMinutes) * 60000
+  var resetMs = Date.parse(metric.resetsAt)
+  return { projected: projected, left: 0, runsOutMs: resetMs - windowMs + windowMs * elapsed * 100 / used }
+}
+
+var WEEKDAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"]
+
+// Local clock time, with the weekday when it is not today.
+function dayClockText(ms, nowMs) {
+  var date = new Date(ms)
+  var now = new Date((nowMs === undefined || nowMs === null) ? Date.now() : nowMs)
+  var clock = clockText(date.toISOString())
+  return date.toDateString() === now.toDateString() ? clock : WEEKDAYS[date.getDay()] + " " + clock
+}
+
+function projectionText(metric, nowMs) {
+  var projection = paceProjection(metric, nowMs)
+  if (!projection) return ""
+  if (projection.runsOutMs === null) {
+    var atReset = Math.round(projection.projected)
+    return "On pace. " + (100 - atReset) + "% left by reset"
+  }
+  var now = (nowMs === undefined || nowMs === null) ? Date.now() : nowMs
+  var early = Math.floor((Date.parse(metric.resetsAt) - projection.runsOutMs) / 60000)
+  return "Runs out " + dayClockText(projection.runsOutMs, now) + ". "
+    + durationText(Math.max(1, early)) + " before reset"
+}
+
+function projectionRunsOut(metric, nowMs) {
+  var projection = paceProjection(metric, nowMs)
+  return projection !== null && projection.runsOutMs !== null
 }
 
 function updatedText(iso, nowMs) {
