@@ -441,12 +441,11 @@ function projectionText(metric, nowMs) {
   if (!projection) return ""
   if (projection.runsOutMs === null) {
     var atReset = Math.round(projection.projected)
-    return "On pace for ~" + atReset + "% by reset, " + (100 - atReset) + "% left"
+    return "On pace. " + (100 - atReset) + "% left by reset"
   }
   var now = (nowMs === undefined || nowMs === null) ? Date.now() : nowMs
   var early = Math.floor((Date.parse(metric.resetsAt) - projection.runsOutMs) / 60000)
-  var runsIn = Math.max(1, Math.floor((projection.runsOutMs - now) / 60000))
-  return "On pace to run out " + dayClockText(projection.runsOutMs, now) + " (in " + durationText(runsIn) + "), "
+  return "Runs out " + dayClockText(projection.runsOutMs, now) + ". "
     + durationText(Math.max(1, early)) + " before reset"
 }
 
