@@ -52,8 +52,10 @@ def database_path(home: str, env: dict) -> str:
 
 
 def open_database(path: str) -> sqlite3.Connection:
-    """Open the usage cache, creating its directory and schema."""
-    os.makedirs(os.path.dirname(path), exist_ok=True)
+    """Open the usage cache, creating its private directory and schema."""
+    directory = os.path.dirname(path)
+    os.makedirs(directory, mode=0o700, exist_ok=True)
+    os.chmod(directory, 0o700)
     try:
         connection = _open(path)
         if connection.execute("PRAGMA quick_check(1)").fetchone()[0] == "ok":
