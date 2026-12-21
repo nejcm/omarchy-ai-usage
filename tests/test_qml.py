@@ -402,6 +402,8 @@ assert.deepEqual(host.disk().enabledProviders, ["claude", "codex", "cursor"]);
 restarted.saveSetting("displayMode", "both");
 restarted.saveSetting("warningThreshold", 60);
 restarted.saveSetting("colorWarnings", false);
+restarted.saveSetting("showPaceProjection", false);
+assert.equal(host.disk().showPaceProjection, false);
 assert.equal(host.disk().displayMode, "both");
 assert.equal(host.disk().colorWarnings, false);
 
@@ -414,6 +416,7 @@ assert.equal(resetDisk.refreshIntervalSec, SETTING_DEFAULTS.refreshIntervalSec);
 assert.equal(resetDisk.displayMode, SETTING_DEFAULTS.displayMode);
 assert.equal(resetDisk.warningThreshold, SETTING_DEFAULTS.warningThreshold);
 assert.equal(resetDisk.colorWarnings, SETTING_DEFAULTS.colorWarnings);
+assert.equal(resetDisk.showPaceProjection, SETTING_DEFAULTS.showPaceProjection);
 assert.equal(resetDisk.desktopNotifications, SETTING_DEFAULTS.desktopNotifications);
 assert.equal(resetDisk.warningState["cursor:Cursor models"].fired, true);
 
@@ -425,6 +428,7 @@ assert.equal(resetWidget.setting("refreshIntervalSec", SETTING_DEFAULTS.refreshI
 assert.equal(resetWidget.setting("displayMode", SETTING_DEFAULTS.displayMode), "used");
 assert.equal(resetWidget.setting("warningThreshold", SETTING_DEFAULTS.warningThreshold), 80);
 assert.equal(resetWidget.setting("colorWarnings", SETTING_DEFAULTS.colorWarnings), true);
+assert.equal(resetWidget.setting("showPaceProjection", SETTING_DEFAULTS.showPaceProjection), true);
 assert.equal(resetWidget.setting("desktopNotifications", SETTING_DEFAULTS.desktopNotifications), false);
 console.log("OK");
 """

@@ -17,6 +17,7 @@ Item {
     property bool showLongTerm: false
     property int warningThreshold: 80
     property bool colorWarnings: true
+    property bool showPaceProjection: true
     property bool desktopNotifications: false
     property int resetCalls: 0
 

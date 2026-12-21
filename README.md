@@ -89,6 +89,7 @@ Reopening starts on Limits.
 | Show weekly limit | Also show the longest limit (e.g. weekly) after the session one, as `session·weekly` | Off |
 | Warn at usage | Global threshold from 1–100% used | 80% |
 | Warning colors | Highlight limits at or above the threshold | On |
+| Show pace projection | Under each timed limit in the panel, project usage at reset from the pace so far, or when the limit runs out (highlighted with warning colors). Shown once 10% of the window has passed | On |
 | Desktop notifications | Notify when a limit reaches the threshold | Off |
 | Local token usage | Scan local logs and show the panel's Usage tab | On |
 | Reset to defaults | Restore provider enablement, order, navbar visibility, refresh interval, and warnings. Reset shows a separate Confirm button; confirming within five seconds applies it | — |

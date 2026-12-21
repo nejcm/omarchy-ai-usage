@@ -473,6 +473,18 @@ Panel {
                         font.family: root.contentFontFamily
                         font.pixelSize: Style.font.caption
                       }
+
+                      Text {
+                        textFormat: Text.PlainText
+                        readonly property bool runsOut: Model.projectionRunsOut(metric.modelData, root.nowMs)
+                        width: parent.width
+                        visible: root.hostWidget && root.hostWidget.showPaceProjection === true && text !== ""
+                        text: Model.projectionText(metric.modelData, root.nowMs)
+                        color: runsOut && root.hostWidget.colorWarnings ? Model.usageColor(100) : root.dimForeground
+                        font.family: root.contentFontFamily
+                        font.pixelSize: Style.font.caption
+                        wrapMode: Text.WordWrap
+                      }
                     }
                   }
                 }
