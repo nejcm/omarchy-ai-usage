@@ -55,6 +55,8 @@ def open_database(path: str) -> sqlite3.Connection:
     """Open the usage cache, creating its private directory and schema."""
     directory = os.path.dirname(path)
     os.makedirs(directory, mode=0o700, exist_ok=True)
+    if os.path.islink(directory):
+        raise OSError("cache directory is a symlink: " + directory)
     os.chmod(directory, 0o700)
     try:
         connection = _open(path)

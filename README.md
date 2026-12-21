@@ -157,7 +157,7 @@ stays with their own tools. See [Claude OAuth refresh](#claude-oauth-refresh) fo
 Local usage never contacts anything: it opens the tools' logs read-only and
 aggregates the totals into `$XDG_CACHE_HOME/omarchy-ai-usage/usage.db` (default
 `~/.cache/omarchy-ai-usage/usage.db`), whose directory is kept owner-only
-(`0700`). The database is a cache: deleting it
+(`0700`); a symlinked cache directory is refused rather than changed. The database is a cache: deleting it
 rescans the surviving logs, so totals for logs a tool has already deleted are
 lost. Events older than a year are pruned, and files untouched for a year are
 skipped. The OpenCode and Antigravity databases are re-read only when a

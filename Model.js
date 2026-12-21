@@ -114,6 +114,7 @@ var ERROR_TEXT = {
   "timeout": "Request timed out",
   "response-too-large": "Provider response too large",
   "host-not-allowed": "Blocked provider host",
+  "scheme-not-allowed": "Blocked insecure provider URL",
   "invalid-auth": "Invalid credentials",
   "invalid-request": "Invalid request",
   "malformed-auth": "Credentials unreadable",
