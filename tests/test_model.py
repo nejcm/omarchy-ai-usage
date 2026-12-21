@@ -56,19 +56,19 @@ const assert = require("node:assert/strict");
 const at = iso => Date.parse(iso);
 const weekly = percent => ({label:"Weekly", percent, resetsAt:"2026-03-07T12:00:00Z", windowMinutes:10080});
 const tue = at("2026-03-03T12:00:00Z");  // 3 of 7 days elapsed
-assert.equal(projectionText(weekly(30), tue), "On pace for ~70% by reset, 30% left");
-assert.equal(projectionText(weekly(0), tue), "On pace for ~0% by reset, 100% left");
+assert.equal(projectionText(weekly(30), tue), "On pace. 30% left by reset");
+assert.equal(projectionText(weekly(0), tue), "On pace. 100% left by reset");
 assert.equal(projectionRunsOut(weekly(30), tue), false);
 const out = paceProjection(weekly(60), tue);
 assert.equal(Math.round(out.projected), 140);
 assert.equal(out.left, 0);
 assert.equal(out.runsOutMs, at("2026-03-05T12:00:00Z"));
-assert.equal(projectionText(weekly(60), tue), "On pace to run out Thu 12:00 (in 2d 0h), 2d 0h before reset");
+assert.equal(projectionText(weekly(60), tue), "Runs out Thu 12:00. 2d 0h before reset");
 assert.equal(projectionRunsOut(weekly(60), tue), true);
 
 const session = {label:"Session", percent:80, resetsAt:"2026-03-03T15:00:00Z", windowMinutes:300};
-assert.equal(projectionText(session, tue), "On pace to run out 12:30 (in 30m), 2h 30m before reset");
-assert.equal(projectionText(Object.assign({}, session, {percent:20}), tue), "On pace for ~50% by reset, 50% left");
+assert.equal(projectionText(session, tue), "Runs out 12:30. 2h 30m before reset");
+assert.equal(projectionText(Object.assign({}, session, {percent:20}), tue), "On pace. 50% left by reset");
 
 // Too early in the window, already at the limit, or not enough metric data: no projection.
 assert.equal(paceProjection(session, at("2026-03-03T10:19:00Z")), null);
