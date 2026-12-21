@@ -32,7 +32,7 @@ when needed.
 | Provider | Usage shown | Local usage |
 | --- | --- | --- |
 | Claude Code | Session and weekly limits | Yes |
-| Codex | Session and weekly limits | Yes |
+| Codex | Session and weekly limits, and the spend limit on usage-based Business or Enterprise seats | Yes |
 | OpenCode Go | Session, weekly, and monthly limits | Yes |
 | Cursor | Total usage, Cursor models, and other models | No |
 | Grok | Weekly shared pool and pay-as-you-go cap | No |
