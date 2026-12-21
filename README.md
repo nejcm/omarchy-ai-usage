@@ -9,7 +9,8 @@ reset countdowns, and locally-logged token usage.
 [claude] 42%  [chatgpt] 18%  [opencode] 7%  [cursor] 2%  [grok] 5%  [antigravity] 12%  [z.ai] 25%
 ```
 
-The bar shows each provider's most-used limit. Hover the widget to see
+The bar shows each provider's shortest timed limit, or its highest limit when
+none is timed (such as the Codex spend limit alone). Hover the widget to see
 every limit (session, weekly, monthly) for each provider in the bar. Click it to see your plan and
 when your allowance resets; the header shows how long ago the reading was
 refreshed. The last reading is cached, so the bar fills in immediately after

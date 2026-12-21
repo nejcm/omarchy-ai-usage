@@ -208,7 +208,7 @@ Column {
   }
   Label {
     width: parent.width
-    text: "Percentages use the most-used limit. Both shows used / remaining."
+    text: "Percentages use the shortest timed limit, or the highest when none is timed. Both shows used / remaining."
     font.pixelSize: Style.font.caption
     wrapMode: Text.WordWrap
   }
