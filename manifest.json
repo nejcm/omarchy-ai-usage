@@ -4,7 +4,7 @@
   "name": "AI usage",
   "version": "0.9.0",
   "author": "Nejc",
-  "license": "MIT",
+  "license": "LicenseRef-MITNC-1.0",
   "description": "Subscription quota for Claude Code, Codex, OpenCode, Cursor, Grok, Antigravity, and Z.ai in an Omarchy bar panel.",
   "kinds": ["bar-widget"],
   "entryPoints": {
